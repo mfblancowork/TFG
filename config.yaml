@@ -7,79 +7,171 @@ simulation_metadata:
   num_steps_per_episode: 200
   num_substeps_per_step: 4
 
-  max_x: 18
-  max_y: 25
   num_stations: 10
   num_bikes: 80
   num_users: 200
+  num_travels_per_step: 150
 
   stations_coords_file: 'data/synthetic/station-coords.csv'
   bikes_coords_file: 'data/synthetic/bike-coords.csv'
   users_coords_file: 'data/synthetic/users-coords.csv'
+  age_probs_file: 'data/synthetic/age-probs.csv'
+  bikes_station_file: 'data/synthetic/bike-station.csv'
+  stations_bike_number_file: 'data/synthetic/station-bike-number.csv'
+  station_popularity_file: 'data/synthetic/station-popularity.csv'
 
 state:
   environment:
-    bounds:
-      name: 'Bounds'
+    age_groups:
+      name: 'Age Groups'
       learnable: false
-      shape: 2
+      shape: 3
       dtype: 'int'
       value:
-        - ${simulation_metadata.max_x}
-        - ${simulation_metadata.max_y}
+        - 0 # Young adult (student)
+        - 1 # Adult (worker)
+        - 2 # Elder (retiree)
+      initialization_function: null
+    number_travels: 
+      name: 'Number of Travels per Time Step'
+      learnable: true
+      shape: 1
+      dtype: 'int'
+      value: ${simulation_metadata.num_travels_per_step}
+      initialization_function: null
+    travel_list:
+      name: 'List of Travels Done this Time Step'
+      learnable: false
+      shape:
+        - ${state.environment.number_travels}
+        - 4
+      dtype: 'int'
       initialization_function: null
 
   agents:
-    predator:
-      number: ${simulation_metadata.num_predators}
+    user:
+      number: ${simulation_metadata.num_users}
       properties:
         coordinates:
           name: 'Position'
           learnable: false
           shape:
-            - ${state.agents.predator.number}
+            - ${state.agents.user.number}
             - 2
           dtype: 'int'
           initialization_function:
             generator: 'read_from_file'
             arguments:
               file_path:
-                name: 'Predator Coordinates File'
+                name: 'User Coordinates File'
                 learnable: false
                 shape: null
-                value: ${simulation_metadata.predator_coords_file}
+                value: ${simulation_metadata.users_coords_file}
                 initialization_function: null
-        energy:
-          name: 'Energy'
+        age_group:
+          name: 'Age Group'
           learnable: false
           shape:
-            - ${state.agents.predator.number}
+            - ${state.agents.user.number}
             - 1
-          dtype: 'float'
+          dtype: 'int'
           initialization_function:
-            generator: 'random_float'
+            generator: 'discrete_sampling'
+            arguments:
+              probabilities:
+                name: 'Probabilities for Each Age Group'
+                learnable: true
+                shape:
+                  - ${state.environment.age_groups.shape}
+                  - 1
+                initialization_function:
+                  generator: 'read_from_file'
+                  arguments:
+                    file_path:
+                      name: 'Age Groups Probabilities File'
+                      learnable: false
+                      shape: null
+                      value: ${simulation_metadata.age_probs_file}
+                      initialization_function: null
+        current_station:
+          name: 'Station the User is at'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - 1
+          dtype: 'int'
+          initialization_function: 
+            generator: 'random_int'
             arguments:
               lower_limit:
                 name: 'Lower Bound'
                 learnable: false
                 shape:
                   - 1
-                value: 30
+                value: 0
                 initialization_function: null
               upper_limit:
                 name: 'Upper Bound'
                 learnable: false
                 shape:
                   - 1
-                value: 100
+                value: ${state.objects.station.number}
                 initialization_function: null
-        stride_work:
-          name: 'Energy Lost in Taking One Step'
-          learnable: true
+        house:
+          name: 'Station Near User House'
+          learnable: false
           shape:
+            - ${state.agents.user.number}
             - 1
-          dtype: 'float'
-          value: 1
+          dtype: 'int'
+          initialization_function: 
+            generator: 'random_int'
+            arguments:
+              lower_limit:
+                name: 'Lower Bound'
+                learnable: false
+                shape:
+                  - 1
+                value: 0
+                initialization_function: null
+              upper_limit:
+                name: 'Upper Bound'
+                learnable: false
+                shape:
+                  - 1
+                value: ${state.objects.station.number}
+                initialization_function: null
+        work:
+          name: 'Station Near User Work/Uni'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - 1
+          dtype: 'int'
+          initialization_function: 
+            generator: 'random_int'
+            arguments:
+              lower_limit:
+                name: 'Lower Bound'
+                learnable: false
+                shape:
+                  - 1
+                value: 0
+                initialization_function: null
+              upper_limit:
+                name: 'Upper Bound'
+                learnable: false
+                shape:
+                  - 1
+                value: ${state.objects.station.number}
+                initialization_function: null
+        last_commute:
+          name: 'Last Station the User Commuted to'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - 1
+          dtype: 'int'
           initialization_function: null
 
   objects:
@@ -101,22 +193,6 @@ state:
                 learnable: false
                 shape: null
                 value: ${simulation_metadata.stations_coords_file}
-                initialization_function: null
-        type:
-          name: 'The Type of Station'
-          learnable: false
-          shape:
-            - ${state.objects.station.number}
-            - 1
-          dtype: 'int'
-          initialization_function:
-            generator: 'read_from_file'
-            arguments:
-              file_path:
-                name: 'Station Type File'
-                learnable: false
-                shape: null
-                value: ${simulation_metadata.station_type_file}
                 initialization_function: null
         popularity:
           name: 'Popularity of the Station'
@@ -148,7 +224,7 @@ state:
                 name: 'Station Bike Number File'
                 learnable: false
                 shape: null
-                value: ${simulation_metadata.station_bike_number_file}
+                value: ${simulation_metadata.stations_bike_number_file}
                 initialization_function: null
     bike:
       number: ${simulation_metadata.num_bikes}
@@ -169,12 +245,24 @@ state:
                 shape: null
                 value: ${simulation_metadata.bikes_coords_file}
                 initialization_function: null
+        current_station:
+          name: 'Station the Bike is at'
+          learnable: false
+          shape:
+            - ${state.objects.bike.number}
+            - 1
+          dtype: 'int'
+          initialization_function:
+            generator: 'read_from_file'
+            arguments:
+              file_path:
+                name: 'Bike Station File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.bikes_station_file}
+                initialization_function: null
 
-  network:
-    agent_object:
-      user_station:
-        type: 'map'
-        arguments: null
+  network: null
 
 substeps:
   '0':
@@ -186,15 +274,15 @@ substeps:
       user: null
     # TODO
     policy:
-      predator:
-        decide_movement:
-          generator: 'DecideMovement'
+      user:
+        sample_users:
+          generator: 'SampleUsers'
           arguments: null
           input_variables:
-            positions: 'agents/predator/coordinates'
-            energy: 'agents/predator/energy'
+            n_users: 'agents/user/number'
+            n_travels: 'environment/num_travels_per_step'
           output_variables:
-            - next_positions
+            - travel_list
     # TODO
     transition:
       update_positions:
@@ -262,7 +350,6 @@ substeps:
           arguments: null
           input_variables:
             user_position: 'agents/user/coords'
-            
     # TODO
     policy:
       predator:
