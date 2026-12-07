@@ -19,6 +19,7 @@ simulation_metadata:
   bikes_station_file: 'data/synthetic/bike-station.csv'
   stations_bike_number_file: 'data/synthetic/station-bike-number.csv'
   station_popularity_file: 'data/synthetic/station-popularity.csv'
+  travel_probs_file: 'data/synthetic/travel-probs-per-group.csv'
 
 state:
   environment:
@@ -32,8 +33,34 @@ state:
         - 1 # Adult (worker)
         - 2 # Elder (retiree)
       initialization_function: null
+    type_travel:
+      name: 'Type of Travel'
+      learnable: false
+      shape: 3
+      dtype: 'int'
+      value:
+        - 1 # Leisure ride (same start as end)
+        - 2 # Commute (from start to house or from start to work)
+        - 3 # Puntual destination (any start and end)
+      initialization_function: null
+    type_of_travel_prob:
+      name: 'Probability of Type of Travel per Age Group'
+      learnable: true
+      shape:
+        - ${state.environment.age_groups.shape}
+        - ${state.environment.type_travel.shape}
+      dtype: 'float'
+      initialization_function:
+        generator: 'read_from_file'
+        arguments:
+          file_path:
+            name: 'User Coordinates File'
+            learnable: false
+            shape: null
+            value: ${simulation_metadata.travel_probs_file}
+            initialization_function: null
     number_travels: 
-      name: 'Number of Travels per Time Step'
+      name: 'Max Number of Travels per Time Step'
       learnable: true
       shape: 1
       dtype: 'int'
@@ -44,9 +71,11 @@ state:
       learnable: false
       shape:
         - ${state.environment.number_travels}
-        - 4
+        - 5
       dtype: 'int'
-      initialization_function: null
+      initialization_function:
+        generator: 'zeros' 
+        arguments: null
 
   agents:
     user:
@@ -197,6 +226,14 @@ state:
             - 1
           dtype: 'int'
           initialization_function: null
+        travelling:
+          name: 'Agents Travelling This Time Step'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - 1
+          dtype: 'float'
+          initialization_function: null
 
   objects:
     station:
@@ -305,8 +342,9 @@ substeps:
           input_variables:
             n_users: 'agents/user/number'
             n_travels: 'environment/num_travels_per_step'
+            travelling: 'agents/user/travelling'
           output_variables:
-            - travel_list
+            - travelling
   '1':
     name: 'Type of Travel'
     description: 'Choosing the Type of Travel Each User is Going to Do'
@@ -314,89 +352,68 @@ substeps:
       - 'user'
     observation:
       user: null
-    # TODO
     policy:
       user:
-        dhoose_type_travel:
+        choose_type_travel:
           generator: 'ChooseTypeTravel'
           arguments: null
           input_variables:
-            bounds: 'environment/bounds'
-            positions: 'agents/prey/coordinates'
-            grass_growth: 'objects/grass/growth_stage'
+            travelling: 'agents/user/travelling'
+            probs: 'environment/type_of_travel_prob'
+            age_group: 'agents/user/age_group'
           output_variables:
-            - travel_list_with_type
-    # TODO
+            - travelling
     transition:
-      eat_grass:
-        generator: 'EatGrass'
+      define_type:
+        generator: 'DefineType'
         arguments: null
         input_variables:
-          energy: 'agents/prey/energy'
-          grass_growth: 'objects/grass/growth_stage'
-          growth_countdown: 'objects/grass/growth_countdown'
-          bounds: 'environment/bounds'
-          prey_pos: 'agents/prey/coordinates'
-          nutrition: 'objects/grass/nutritional_value'
-          regrowth_time: 'objects/grass/regrowth_time'
+          travelling: 'agents/user/travelling'
         output_variables:
-          - energy
-          - grass_growth
-          - growth_countdown
+          - travelling
   '2':
-    name: 'Travel'
+    name: 'Travel Step'
     description: 'Rent a Bike and Travel'
     active_agents:
       - 'user'
-    # TODO
     observation:
       user: 
         find_bike:
-          generator:
+          generator: 'FindBike'
           arguments: null
           input_variables:
-            user_position: 'agents/user/coords'
-    # TODO
-    policy:
-      predator:
-        find_targets:
-          generator: 'FindTargets'
-          arguments: null
-          input_variables:
-            prey_pos: 'agents/prey/coordinates'
-            pred_pos: 'agents/predator/coordinates'
+            travelling: 'agents/user/travelling'
+            user_position: 'agents/user/current_station'
+            bikes_per_station: 'objects/station/number_bikes'
           output_variables:
-            - target_positions
-    # TODO
-    transition:
-      hunt_prey:
-        generator: 'HuntPrey'
-        arguments: null
-        input_variables:
-          prey_energy: 'agents/prey/energy'
-          pred_energy: 'agents/predator/energy'
-          nutritional_value: 'agents/prey/nutritional_value'
-          prey_pos: 'agents/prey/coordinates'
-          pred_pos: 'agents/predator/coordinates'
-        output_variables:
-          - prey_energy
-          - pred_energy
-  '3':
-    name: 'Grow'
-    description: 'Grow Grass'
-    active_agents:
-      - 'prey'
-    observation:
-      prey: null
+            - can_travel
     policy:
-      prey: null
+      user:
+        choose_target:
+          generator: 'ChooseTarget'
+          arguments: null
+          input_variables:
+            travelling: 'agents/user/travelling'
+            user_position: 'agents/user/current_station'
+            prev_commute: 'agents/user/last_commute'
+            station_prefs: 'agents/user/station_preferences'
+            house: 'agents/user/house'
+            work: 'agents/user/work'
+            station_pop: 'objects/station/popularity'
+            travel_list: 'environment/travel_list'
+          output_variables:
+            - travel_list
     transition:
-      grow_grass:
-        generator: 'GrowGrass'
+      travel:
+        generator: 'Travel'
         arguments: null
         input_variables:
-          grass_growth: 'objects/grass/growth_stage'
-          growth_countdown: 'objects/grass/growth_countdown'
+          user_position: 'agents/user/current_station'
+          bikes_per_station: 'objects/station/number_bikes'
+          prev_commute: 'agents/user/last_commute'
+          travel_list: 'environment/travel_list'
         output_variables:
-          - grass_growth
-          - growth_countdown
+          - user_position
+          - bikes_per_station
+          - prev_commute
+          - travel_list
