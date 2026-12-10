@@ -5,21 +5,26 @@ simulation_metadata:
   device: 'cpu'
   num_episodes: 1
   num_steps_per_episode: 200
-  num_substeps_per_step: 4
+  num_substeps_per_step: 3
 
   num_stations: 10
   num_bikes: 80
   num_users: 200
   num_travels_per_step: 150
 
-  stations_coords_file: 'data/synthetic/station-coords.csv'
-  bikes_coords_file: 'data/synthetic/bike-coords.csv'
-  users_coords_file: 'data/synthetic/users-coords.csv'
+  # stations_coords_file: 'data/synthetic/station-coords.csv'
+  # bikes_coords_file: 'data/synthetic/bike-coords.csv'
+  # users_coords_file: 'data/synthetic/users-coords.csv'
   age_probs_file: 'data/synthetic/age-probs.csv'
-  bikes_station_file: 'data/synthetic/bike-station.csv'
+  #bikes_station_file: 'data/synthetic/bike-station.csv'
   stations_bike_number_file: 'data/synthetic/station-bike-number.csv'
   station_popularity_file: 'data/synthetic/station-popularity.csv'
   travel_probs_file: 'data/synthetic/travel-probs-per-group.csv'
+  user_pref_file: 'data/synthetic/user-pref.csv'
+  user_work_file: 'data/synthetic/user-work.csv'
+  user_house_file: 'data/synthetic/user-house.csv'
+  user_start_file: 'data/synthetic/user-start.csv'
+  user_age_file: 'data/synthetic/user-age.csv'
 
 state:
   environment:
@@ -54,7 +59,7 @@ state:
         generator: 'read_from_file'
         arguments:
           file_path:
-            name: 'User Coordinates File'
+            name: 'Travel Type Probability File'
             learnable: false
             shape: null
             value: ${simulation_metadata.travel_probs_file}
@@ -81,22 +86,22 @@ state:
     user:
       number: ${simulation_metadata.num_users}
       properties:
-        coordinates:
-          name: 'Position'
-          learnable: false
-          shape:
-            - ${state.agents.user.number}
-            - 2
-          dtype: 'int'
-          initialization_function:
-            generator: 'read_from_file'
-            arguments:
-              file_path:
-                name: 'User Coordinates File'
-                learnable: false
-                shape: null
-                value: ${simulation_metadata.users_coords_file}
-                initialization_function: null
+        # coordinates:
+        #   name: 'Position'
+        #   learnable: false
+        #   shape:
+        #     - ${state.agents.user.number}
+        #     - 2
+        #   dtype: 'int'
+        #   initialization_function:
+        #     generator: 'read_from_file'
+        #     arguments:
+        #       file_path:
+        #         name: 'User Coordinates File'
+        #         learnable: false
+        #         shape: null
+        #         value: ${simulation_metadata.users_coords_file}
+        #         initialization_function: null
         age_group:
           name: 'Age Group'
           learnable: false
@@ -105,23 +110,31 @@ state:
             - 1
           dtype: 'int'
           initialization_function:
-            generator: 'discrete_sampling'
+            # generator: 'custom_discrete_sampling'
+            # arguments:
+            #   probabilities:
+            #     name: 'Probabilities for Each Age Group'
+            #     learnable: true
+            #     shape:
+            #       - ${state.environment.age_groups.shape}
+            #       - 1
+            #     initialization_function:
+            #       generator: 'read_from_file'
+            #       arguments:
+            #         file_path:
+            #           name: 'Age Groups Probabilities File'
+            #           learnable: false
+            #           shape: null
+            #           value: ${simulation_metadata.age_probs_file}
+            #           initialization_function: null
+            generator: 'read_from_file'
             arguments:
-              probabilities:
-                name: 'Probabilities for Each Age Group'
-                learnable: true
-                shape:
-                  - ${state.environment.age_groups.shape}
-                  - 1
-                initialization_function:
-                  generator: 'read_from_file'
-                  arguments:
-                    file_path:
-                      name: 'Age Groups Probabilities File'
-                      learnable: false
-                      shape: null
-                      value: ${simulation_metadata.age_probs_file}
-                      initialization_function: null
+              file_path:
+                name: 'User Age File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.user_age_file}
+                initialization_function: null
         current_station:
           name: 'Station the User is at'
           learnable: false
@@ -130,21 +143,29 @@ state:
             - 1
           dtype: 'int'
           initialization_function: 
-            generator: 'random_int'
+            # generator: 'random_int'
+            # arguments:
+            #   lower_limit:
+            #     name: 'Lower Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   upper_limit:
+            #     name: 'Upper Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: ${state.objects.station.number}
+            #     initialization_function: null
+            generator: 'read_from_file'
             arguments:
-              lower_limit:
-                name: 'Lower Bound'
+              file_path:
+                name: 'User Starting Station File'
                 learnable: false
-                shape:
-                  - 1
-                value: 0
-                initialization_function: null
-              upper_limit:
-                name: 'Upper Bound'
-                learnable: false
-                shape:
-                  - 1
-                value: ${state.objects.station.number}
+                shape: null
+                value: ${simulation_metadata.user_start_file}
                 initialization_function: null
         house:
           name: 'Station Near User House'
@@ -154,21 +175,29 @@ state:
             - 1
           dtype: 'int'
           initialization_function: 
-            generator: 'random_int'
+            # generator: 'random_int'
+            # arguments:
+            #   lower_limit:
+            #     name: 'Lower Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   upper_limit:
+            #     name: 'Upper Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: ${state.objects.station.number}
+            #     initialization_function: null
+            generator: 'read_from_file'
             arguments:
-              lower_limit:
-                name: 'Lower Bound'
+              file_path:
+                name: 'User House File'
                 learnable: false
-                shape:
-                  - 1
-                value: 0
-                initialization_function: null
-              upper_limit:
-                name: 'Upper Bound'
-                learnable: false
-                shape:
-                  - 1
-                value: ${state.objects.station.number}
+                shape: null
+                value: ${simulation_metadata.user_house_file}
                 initialization_function: null
         work:
           name: 'Station Near User Work/Uni'
@@ -177,22 +206,30 @@ state:
             - ${state.agents.user.number}
             - 1
           dtype: 'int'
-          initialization_function: 
-            generator: 'random_int'
+          initialization_function:
+            # generator: 'random_int'
+            # arguments:
+            #   lower_limit:
+            #     name: 'Lower Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   upper_limit:
+            #     name: 'Upper Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: ${state.objects.station.number}
+            #     initialization_function: null
+            generator: 'read_from_file'
             arguments:
-              lower_limit:
-                name: 'Lower Bound'
+              file_path:
+                name: 'User Work File'
                 learnable: false
-                shape:
-                  - 1
-                value: 0
-                initialization_function: null
-              upper_limit:
-                name: 'Upper Bound'
-                learnable: false
-                shape:
-                  - 1
-                value: ${state.objects.station.number}
+                shape: null
+                value: ${simulation_metadata.user_work_file}
                 initialization_function: null
         station_preferences:
           name: 'Preference Matrix of Stations per User'
@@ -202,21 +239,29 @@ state:
             - ${state.objects.station.number}
           dtype: 'float'
           initialization_function: 
-            generator: 'random_probs'
+            # generator: 'random_probs'
+            # arguments:
+            #   mu:
+            #     name: 'Mu for Normal'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   sigma:
+            #     name: 'Sigma for Normal'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 1
+            #     initialization_function: null
+            generator: 'read_from_file'
             arguments:
-              mu:
-                name: 'Mu for Normal'
+              file_path:
+                name: 'User Preferences File'
                 learnable: false
-                shape:
-                  - 1
-                value: 0
-                initialization_function: null
-              sigma:
-                name: 'Sigma for Normal'
-                learnable: false
-                shape:
-                  - 1
-                value: 1
+                shape: null
+                value: ${simulation_metadata.user_pref_file}
                 initialization_function: null
         last_commute:
           name: 'Last Station the User Commuted to'
@@ -239,22 +284,22 @@ state:
     station:
       number: ${simulation_metadata.num_stations}
       properties:
-        coordinates:
-          name: 'Position'
-          learnable: false
-          shape:
-            - ${state.objects.station.number}
-            - 2
-          dtype: 'int'
-          initialization_function:
-            generator: 'read_from_file'
-            arguments:
-              file_path:
-                name: 'Station Coordinates File'
-                learnable: false
-                shape: null
-                value: ${simulation_metadata.stations_coords_file}
-                initialization_function: null
+        # coordinates:
+        #   name: 'Position'
+        #   learnable: false
+        #   shape:
+        #     - ${state.objects.station.number}
+        #     - 2
+        #   dtype: 'int'
+        #   initialization_function:
+        #     generator: 'read_from_file'
+        #     arguments:
+        #       file_path:
+        #         name: 'Station Coordinates File'
+        #         learnable: false
+        #         shape: null
+        #         value: ${simulation_metadata.stations_coords_file}
+        #         initialization_function: null
         popularity:
           name: 'Popularity of the Station'
           learnable: true
@@ -287,41 +332,41 @@ state:
                 shape: null
                 value: ${simulation_metadata.stations_bike_number_file}
                 initialization_function: null
-    bike:
-      number: ${simulation_metadata.num_bikes}
-      properties:
-        coordinates:
-          name: 'Position'
-          learnable: false
-          shape:
-            - ${state.objects.bike.number}
-            - 2
-          dtype: 'int'
-          initialization_function:
-            generator: 'read_from_file'
-            arguments:
-              file_path:
-                name: 'Bike Coordinates File'
-                learnable: false
-                shape: null
-                value: ${simulation_metadata.bikes_coords_file}
-                initialization_function: null
-        current_station:
-          name: 'Station the Bike is at'
-          learnable: false
-          shape:
-            - ${state.objects.bike.number}
-            - 1
-          dtype: 'int'
-          initialization_function:
-            generator: 'read_from_file'
-            arguments:
-              file_path:
-                name: 'Bike Station File'
-                learnable: false
-                shape: null
-                value: ${simulation_metadata.bikes_station_file}
-                initialization_function: null
+    # bike:
+    #   number: ${simulation_metadata.num_bikes}
+    #   properties:
+    #     coordinates:
+    #       name: 'Position'
+    #       learnable: false
+    #       shape:
+    #         - ${state.objects.bike.number}
+    #         - 2
+    #       dtype: 'int'
+    #       initialization_function:
+    #         generator: 'read_from_file'
+    #         arguments:
+    #           file_path:
+    #             name: 'Bike Coordinates File'
+    #             learnable: false
+    #             shape: null
+    #             value: ${simulation_metadata.bikes_coords_file}
+    #             initialization_function: null
+    #     current_station:
+    #       name: 'Station the Bike is at'
+    #       learnable: false
+    #       shape:
+    #         - ${state.objects.bike.number}
+    #         - 1
+    #       dtype: 'int'
+    #       initialization_function:
+    #         generator: 'read_from_file'
+    #         arguments:
+    #           file_path:
+    #             name: 'Bike Station File'
+    #             learnable: false
+    #             shape: null
+    #             value: ${simulation_metadata.bikes_station_file}
+    #             initialization_function: null
 
   network: null
 
