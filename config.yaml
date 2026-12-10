@@ -6,6 +6,7 @@ simulation_metadata:
   num_episodes: 1
   num_steps_per_episode: 200
   num_substeps_per_step: 3
+  calibration: false
 
   num_stations: 10
   num_bikes: 80
@@ -28,10 +29,24 @@ simulation_metadata:
 
 state:
   environment:
+    num_of_users:
+      name: 'Number of Users'
+      learnable: false
+      shape: [1]
+      dtype: 'int'
+      value: ${simulation_metadata.num_users}
+      initialization_function: null
+    num_of_stations:
+      name: 'Number of Stations'
+      learnable: false
+      shape: [1]
+      dtype: 'int'
+      value: ${simulation_metadata.num_stations}
+      initialization_function: null
     age_groups:
       name: 'Age Groups'
       learnable: false
-      shape: 3
+      shape: [3]
       dtype: 'int'
       value:
         - 0 # Young adult (student)
@@ -41,7 +56,7 @@ state:
     type_travel:
       name: 'Type of Travel'
       learnable: false
-      shape: 3
+      shape: [3]
       dtype: 'int'
       value:
         - 1 # Leisure ride (same start as end)
@@ -52,8 +67,8 @@ state:
       name: 'Probability of Type of Travel per Age Group'
       learnable: true
       shape:
-        - ${state.environment.age_groups.shape}
-        - ${state.environment.type_travel.shape}
+        - 3
+        - 3
       dtype: 'float'
       initialization_function:
         generator: 'read_from_file'
@@ -67,20 +82,26 @@ state:
     number_travels: 
       name: 'Max Number of Travels per Time Step'
       learnable: true
-      shape: 1
+      shape: [1]
       dtype: 'int'
       value: ${simulation_metadata.num_travels_per_step}
       initialization_function: null
     travel_list:
       name: 'List of Travels Done this Time Step'
       learnable: false
-      shape:
-        - ${state.environment.number_travels}
+      shape: 
+        - ${simulation_metadata.num_travels_per_step}
         - 5
       dtype: 'int'
       initialization_function:
         generator: 'zeros' 
-        arguments: null
+        arguments:
+          dtype:
+            name: 'Tensor dtype'
+            learnable: false
+            shape: null
+            value: 'int'
+            initialization_function: null
 
   agents:
     user:
@@ -107,7 +128,6 @@ state:
           learnable: false
           shape:
             - ${state.agents.user.number}
-            - 1
           dtype: 'int'
           initialization_function:
             # generator: 'custom_discrete_sampling'
@@ -140,7 +160,6 @@ state:
           learnable: false
           shape:
             - ${state.agents.user.number}
-            - 1
           dtype: 'int'
           initialization_function: 
             # generator: 'random_int'
@@ -172,7 +191,6 @@ state:
           learnable: false
           shape:
             - ${state.agents.user.number}
-            - 1
           dtype: 'int'
           initialization_function: 
             # generator: 'random_int'
@@ -204,7 +222,6 @@ state:
           learnable: false
           shape:
             - ${state.agents.user.number}
-            - 1
           dtype: 'int'
           initialization_function:
             # generator: 'random_int'
@@ -268,16 +285,16 @@ state:
           learnable: false
           shape:
             - ${state.agents.user.number}
-            - 1
           dtype: 'int'
+          value: 0
           initialization_function: null
         travelling:
           name: 'Agents Travelling This Time Step'
           learnable: false
           shape:
             - ${state.agents.user.number}
-            - 1
           dtype: 'float'
+          value: 0
           initialization_function: null
 
   objects:
@@ -385,8 +402,8 @@ substeps:
           generator: 'SampleUsers'
           arguments: null
           input_variables:
-            n_users: 'agents/user/number'
-            n_travels: 'environment/num_travels_per_step'
+            n_users: 'environment/num_of_users'
+            n_travels: 'environment/number_travels'
             travelling: 'agents/user/travelling'
           output_variables:
             - travelling

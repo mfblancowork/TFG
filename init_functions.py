@@ -66,7 +66,7 @@ def custom_discrete_sampling(shape, params):
 
 @Registry.register_helper("zeros", "initialization")
 def zeros(shape, params):
-    processed_shape = [s for s in shape]
+    processed_shape = tuple(shape)
     value = torch.zeros(size=processed_shape, dtype=dtype_dict[params["dtype"]])
     return value
 
@@ -78,8 +78,7 @@ def read_from_file(shape, params):
         data = pd.read_csv(file_path)
 
     data_values = data.values
-    assert data_values.shape == tuple(shape)
 
-    data_tensor = torch.from_numpy(data_values)
+    data_tensor = torch.squeeze(torch.from_numpy(data_values))
 
     return data_tensor

@@ -1,7 +1,7 @@
 import os
 import sys
 
-from agent_torch import Runner, Registry
+from agent_torch.core import Runner, Registry
 from agent_torch.core.substep import SubstepObservation, SubstepAction, SubstepTransition
 from agent_torch.core.helpers import get_by_path, read_config, read_from_file, discrete_sample, constant, zeros, logical_or
 
@@ -82,15 +82,18 @@ class SampleUsers(SubstepTransition):
   def __init__(self, *args, **kwargs):
     super().__init__(*args, **kwargs)
 
-  def forward(self, state):
+  def forward(self, state, action):
     n_users, n_travels, travelling = get_sample_users_input(state, self.input_variables)
+
+    travelling = zeros(travelling.shape, {"dtype": "float"})
 
     p = 1/n_users
 
-    travelling = zeros(len(travelling), {"dtype": "float"})
+    n_users = int(n_users[0])
+    n_travels = int(n_travels[0])
 
     for i in range(n_travels):
-      travelling = logical_or(discrete_sample(p, n_users), travelling)
+      travelling = logical_or(discrete_sample(p, (n_users)), travelling)
 
     return { self.output_variables[0]: travelling }
 
@@ -99,7 +102,7 @@ class ChooseTypeTravel(SubstepAction):
   def __init__(self, *args, **kwargs):
     super().__init__(*args, **kwargs)
 
-  def forward(self, state):
+  def forward(self, state, observations):
     travelling, probs, age_group = get_choose_type_input(state, self.input_variables)
 
     for i in range(len(travelling)):
@@ -134,7 +137,7 @@ class FindBike(SubstepObservation):
 
     for i in range(len(travelling)):
       if travelling[i]:
-        if _bikes[user_pos[i]]:
+        if _bikes[user_pos[i]] > 0:
           _bikes[user_pos[i]] -= 1
           can_travel[i] = 1
           
@@ -153,8 +156,10 @@ class ChooseTarget(SubstepAction):
 
     can_travel = observations['can_travel']
 
+    travelling = torch.where(can_travel > 0, travelling, torch.zeros_like(travelling))
+
     for i in range(len(travelling)):
-      if can_travel[i] == 1:
+      if travelling[i] == 1:
         target = user_pos[i]
 
         travel_list[n,0] = i
@@ -165,9 +170,9 @@ class ChooseTarget(SubstepAction):
         n += 1
 
       elif travelling[i] == 2:
-        if not prev_commute:
+        if not prev_commute[i]:
           target = work[i]
-        elif prev_commute == work[i]:
+        elif prev_commute[i] == work[i]:
           target = house[i]
         else:
           target = work[i]
@@ -180,7 +185,7 @@ class ChooseTarget(SubstepAction):
         n += 1
 
       elif travelling[i] == 3:
-        target = torch.argmax(discrete_sample(torch.softmax(popularity+prefs[i]), len(popularity)))
+        target = torch.argmax(discrete_sample(torch.softmax(popularity+prefs[i], 0), len(popularity)))
 
         travel_list[n,0] = i
         travel_list[n,1] = 3
@@ -199,15 +204,15 @@ class ChooseTarget(SubstepAction):
     def forward(self, state, action):
       user_pos, num_bikes, prev_commute, travel_list = get_travel_input(state, self.input_variables)
 
-      for user, type, start, end, valid in travel_list:
-        if valid:
-          user_pos[user] = end
-          num_bikes[start] -= 1
-          num_bikes[end] += 1
-          if type == 2:
-            prev_commute[user] = end
-
       travel_list = action['user']['travel_list']
+
+      for user, type, start, end, valid in travel_list:
+        if int(valid) == 1:
+          user_pos[int(user)] = end
+          num_bikes[int(start)] -= 1
+          num_bikes[int(end)] += 1
+          if int(type) == 2:
+            prev_commute[int(user)] = end
 
       return { 
         self.output_variables[0]: user_pos,
