@@ -2,6 +2,7 @@
 # runs the simulation
 
 import argparse
+import pandas as pd
 from tqdm import trange
 
 from agent_torch.core import Registry, Runner
@@ -27,13 +28,27 @@ runner.init()
 
 print(":: preparing simulation...")
 
-#total_travels = torch.zeros((10000, 5))
-
 for episode in range(num_episodes):
     runner.reset()
 
+    travel_records = []
+
     for step in trange(num_steps_per_episode, desc=f":: running simulation {episode}"):
         runner.step(1)
-        print(runner.state_trajectory[-1][-1]['objects']['station']['number_bikes'])
+        for user, type, origin, end, valid in runner.state_trajectory[-1][-1]['environment']['travel_list']:
+            if valid:
+                travel_records.append({
+                    "User": int(user),
+                    "Type": int(type),
+                    "Origin": int(origin),
+                    "End": int(end),
+                })
+
+    string = "data/generated_results/all_travels_episode_" + str(episode) + ".csv"
+
+    pd.DataFrame(
+        travel_records,
+        columns=["User", "Type", "Origin", "End"],
+    ).to_csv(string, index=False)
 
 print(":: execution completed")
