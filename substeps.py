@@ -76,6 +76,10 @@ def get_travel_input(state, input_variables):
     return user_pos, num_bikes, prev_commute, travel_list
 
 
+def _sample_categorical(logits):
+    sample = torch.nn.functional.gumbel_softmax(logits, tau=0.1, hard=True)
+    return torch.argmax(sample)
+
 
 @Registry.register_substep("sample_users", "transition")
 class SampleUsers(SubstepTransition):
@@ -107,7 +111,7 @@ class ChooseTypeTravel(SubstepAction):
 
     for i in range(len(travelling)):
       if travelling[i]:
-        travelling[i] = torch.argmax(discrete_sample(probs[age_group[i]], 3)) + 1
+        travelling[i] = _sample_categorical(torch.log(probs[age_group[i]])) + 1
 
     return { self.output_variables[0]: travelling }
 
@@ -187,7 +191,7 @@ class ChooseTarget(SubstepAction):
         n += 1
 
       elif travelling[i] == 3:
-        target = torch.argmax(discrete_sample(torch.softmax(popularity+prefs[i], 0), len(popularity)))
+        target = _sample_categorical(popularity + prefs[i])
 
         travel_list[n,0] = i
         travel_list[n,1] = 3
