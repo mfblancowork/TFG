@@ -44,7 +44,7 @@ for episode in range(num_episodes):
                     "End": int(end),
                 })
 
-    string = "data/generated_results/all_travels_episode_" + str(episode) + ".csv"
+    string = "data/synthetic/generated_results/all_travels_episode_" + str(episode) + ".csv"
 
     pd.DataFrame(
         travel_records,
