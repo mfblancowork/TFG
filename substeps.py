@@ -170,12 +170,14 @@ class ChooseTarget(SubstepAction):
         n += 1
 
       elif travelling[i] == 2:
-        if not prev_commute[i]:
+        if prev_commute[i] == house[i] and user_pos[i] != work[i]:
           target = work[i]
-        elif prev_commute[i] == work[i]:
+        elif prev_commute[i] == work[i] and user_pos[i] != house[i]:
           target = house[i]
-        else:
+        elif user_pos[i] != work[i]:
           target = work[i]
+        else:
+          target = house[i]
 
         travel_list[n,0] = i
         travel_list[n,1] = 2
