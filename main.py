@@ -1,54 +1,87 @@
-# main.py
-# runs the simulation
-
 import argparse
+from pathlib import Path
+
 import pandas as pd
+import torch
 from tqdm import trange
 
 from agent_torch.core import Registry, Runner
-from agent_torch.core.helpers import read_config, read_from_file, grid_network
-from substeps import *
-from init_functions import *
+from agent_torch.core.helpers import read_config
 
-print(":: execution started")
+import init_functions  # Register initialization helpers.
+import substeps  # Register AgentTorch substeps.
 
-parser = argparse.ArgumentParser()
-parser.add_argument("-c", "--config", help="path to yaml config file")
-config_file = parser.parse_args().config
 
-config = read_config(config_file)
-metadata = config.get("simulation_metadata")
-num_episodes = metadata.get("num_episodes")
-num_steps_per_episode = metadata.get("num_steps_per_episode")
+PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
+OUTPUT_FOLDER = PROJECT_ROOT / "data" / "synthetic" / "simulated_results"
 
-registry = Registry()
 
-runner = Runner(config, registry)
-runner.init()
+def travel_counts_to_dataframe(
+    travel_counts: torch.Tensor,
+    type_ids: list[int],
+) -> pd.DataFrame:
+    if travel_counts.ndim != 3:
+        raise ValueError(
+            "Expected travel counts shaped [types, origins, destinations]"
+        )
 
-print(":: preparing simulation...")
+    num_types, num_origins, num_destinations = travel_counts.shape
+    if len(type_ids) != num_types:
+        raise ValueError(
+            f"Expected {num_types} configured travel types, found {len(type_ids)}"
+        )
+    route_index = pd.MultiIndex.from_product(
+        [
+            type_ids,
+            range(num_origins),
+            range(num_destinations),
+        ],
+        names=["Type", "Origin", "End"],
+    )
+    return pd.DataFrame(
+        {
+            "num_travels": (
+                travel_counts.detach().cpu().reshape(-1).numpy()
+            )
+        },
+        index=route_index,
+    ).reset_index()
 
-for episode in range(num_episodes):
-    runner.reset()
 
-    travel_records = []
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-c", "--config", type=Path, default=DEFAULT_CONFIG)
+    args = parser.parse_args()
 
-    for step in trange(num_steps_per_episode, desc=f":: running simulation {episode}"):
-        runner.step(1)
-        for user, type, origin, end, valid in runner.state_trajectory[-1][-1]['environment']['travel_list']:
-            if valid:
-                travel_records.append({
-                    "User": int(user),
-                    "Type": int(type),
-                    "Origin": int(origin),
-                    "End": int(end),
-                })
+    config = read_config(str(args.config))
+    metadata = config["simulation_metadata"]
+    num_episodes = metadata["num_episodes"]
+    num_steps_per_episode = metadata["num_steps_per_episode"]
+    type_ids = config["state"]["environment"]["type_travel"]["value"]
 
-    string = "data/synthetic/generated_results/all_travels_episode_" + str(episode) + ".csv"
+    runner = Runner(config, Registry())
+    runner.init()
+    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
 
-    pd.DataFrame(
-        travel_records,
-        columns=["User", "Type", "Origin", "End"],
-    ).to_csv(string, index=False)
+    print(":: preparing simulation...")
+    for episode in range(num_episodes):
+        runner.reset()
+        for _ in trange(
+            num_steps_per_episode,
+            desc=f":: running simulation {episode}",
+        ):
+            runner.step(1)
 
-print(":: execution completed")
+        counts = runner.state["environment"]["travel_counts"]
+        output_path = OUTPUT_FOLDER / f"all_travels_episode_{episode}.csv"
+        travel_counts_to_dataframe(counts, type_ids).to_csv(
+            output_path, index=False
+        )
+        print(f"Saved episode counts to {output_path}")
+
+    print(":: execution completed")
+
+
+if __name__ == "__main__":
+    main()
