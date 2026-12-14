@@ -70,15 +70,59 @@ def zeros(shape, params):
     value = torch.zeros(size=processed_shape, dtype=dtype_dict[params["dtype"]])
     return value
 
+
 @Registry.register_helper("read_from_file", "initialization")
 def read_from_file(shape, params):
     file_path = params["file_path"]
+    if not file_path.endswith(".csv"):
+        raise ValueError(f"Unsupported initialization file: {file_path}")
+    data = pd.read_csv(file_path)
+    return torch.as_tensor(data.to_numpy(copy=True)).squeeze()
 
-    if file_path[-3:] == "csv":
-        data = pd.read_csv(file_path)
 
-    data_values = data.values
+@Registry.register_helper("read_float_from_file", "initialization")
+def read_float_from_file(shape, params):
+    file_path = params["file_path"]
+    if not file_path.endswith(".csv"):
+        raise ValueError(f"Unsupported initialization file: {file_path}")
+    data = pd.read_csv(file_path)
+    return torch.as_tensor(data.to_numpy(copy=True), dtype=torch.float32).squeeze()
 
-    data_tensor = torch.squeeze(torch.from_numpy(data_values))
 
-    return data_tensor
+@Registry.register_helper("read_log_probs_from_file", "initialization")
+def read_log_probs_from_file(shape, params):
+    probabilities = read_float_from_file(shape, params)
+    if probabilities.ndim != 2 or not torch.isfinite(probabilities).all():
+        raise ValueError("Travel type probabilities must be a finite matrix")
+    if (probabilities < 0).any():
+        raise ValueError("Travel type probabilities cannot be negative")
+
+    row_sums = probabilities.sum(dim=-1, keepdim=True)
+    if (row_sums <= 0).any():
+        raise ValueError("Each travel type probability row must have positive mass")
+    probabilities = probabilities / row_sums
+    return probabilities.clamp_min(1e-8).log()
+
+
+@Registry.register_helper("station_probs_from_file", "initialization")
+def station_probs_from_file(shape, params):
+    station_ids = read_from_file(shape, params).long().reshape(-1)
+    num_users, num_stations = tuple(shape)
+    if station_ids.numel() != num_users:
+        raise ValueError(
+            f"Expected {num_users} station ids, found {station_ids.numel()}"
+        )
+    if (station_ids < 0).any() or (station_ids >= num_stations).any():
+        raise ValueError("Initial station id is outside the configured station range")
+    return torch.nn.functional.one_hot(
+        station_ids, num_classes=num_stations
+    ).to(dtype=torch.float32)
+
+
+@Registry.register_helper("station_zero_probs", "initialization")
+def station_zero_probs(shape, params):
+    num_users, num_stations = tuple(shape)
+    station_ids = torch.zeros(num_users, dtype=torch.long)
+    return torch.nn.functional.one_hot(
+        station_ids, num_classes=num_stations
+    ).to(dtype=torch.float32)

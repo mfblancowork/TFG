@@ -1,228 +1,189 @@
-import os
-import sys
-
-from agent_torch.core import Runner, Registry
-from agent_torch.core.substep import SubstepObservation, SubstepAction, SubstepTransition
-from agent_torch.core.helpers import get_by_path, read_config, read_from_file, discrete_sample, constant, zeros, logical_or
-
-# import all external libraries that we need.
-
-import math
 import torch
+import torch.nn.functional as F
+from agent_torch.core import Registry
+from agent_torch.core.substep import SubstepAction, SubstepTransition
+from agent_torch.core.helpers import get_by_path
 import re
-import random
-import argparse
-import numpy as np
-import torch.nn as nn
-import networkx as nx
-import osmnx as ox
-from tqdm import trange
-
-# define the helper functions we need.
-
-def get_var(state, var):
-  """
-    Retrieves a value from the current state of the model.
-  """
-  return get_by_path(state, re.split('/', var))
-
-# define all the helper functions we need.
-
-# define a function to retrieve the input required
-def get_sample_users_input(state, input_variables):
-    n_users = get_var(state, input_variables['n_users'])
-    n_travels = get_var(state, input_variables['n_travels'])
-    travelling = get_var(state, input_variables['travelling'])
-    
-    return n_users, n_travels, travelling
-
-def get_choose_type_input(state, input_variables):
-    age_group = get_var(state, input_variables['age_group'])
-    probs = get_var(state, input_variables['probs'])
-    travelling = get_var(state, input_variables['travelling'])
-    
-    return travelling, probs, age_group
-
-def get_define_type_input(state, input_variables):
-    travelling = get_var(state, input_variables['travelling'])
-    
-    return travelling
-
-def get_find_bike_input(state, input_variables):
-    user_pos = get_var(state, input_variables['user_position'])
-    num_bikes = get_var(state, input_variables['bikes_per_station'])
-    travelling = get_var(state, input_variables['travelling'])
-    
-    return travelling, user_pos, num_bikes
-
-def get_choose_target_input(state, input_variables):
-    travelling = get_var(state, input_variables['travelling'])
-    user_pos = get_var(state, input_variables['user_position'])
-    prev_commute = get_var(state, input_variables['prev_commute'])
-    prefs = get_var(state, input_variables['station_prefs'])
-    house = get_var(state, input_variables['house'])
-    work = get_var(state, input_variables['work'])
-    popularity = get_var(state, input_variables['station_pop'])
-    travel_list = get_var(state, input_variables['travel_list'])
-    
-    return travelling, user_pos, prev_commute, prefs, house, work, popularity, travel_list
-
-def get_travel_input(state, input_variables):
-    user_pos = get_var(state, input_variables['user_position'])
-    num_bikes = get_var(state, input_variables['bikes_per_station'])
-    prev_commute = get_var(state, input_variables['prev_commute'])
-    travel_list = get_var(state, input_variables['travel_list'])
-    
-    return user_pos, num_bikes, prev_commute, travel_list
 
 
-def _sample_categorical(logits):
-    sample = torch.nn.functional.gumbel_softmax(logits, tau=0.1, hard=True)
-    return torch.argmax(sample)
+def get_var(state, variable):
+    return get_by_path(state, re.split("/", variable))
+
+
+def _route_probabilities(
+    station_probs,
+    previous_commute_probs,
+    preferences,
+    houses,
+    works,
+    popularity,
+):
+    num_users, num_stations = station_probs.shape
+    device = station_probs.device
+    station_ids = torch.arange(num_stations, device=device)
+    origin_ids = station_ids.view(1, 1, num_stations)
+    previous_ids = station_ids.view(1, num_stations, 1)
+
+    house_ids = houses.reshape(num_users, 1, 1)
+    work_ids = works.reshape(num_users, 1, 1)
+    previous_is_house = previous_ids == house_ids
+    previous_is_work = previous_ids == work_ids
+    origin_is_house = origin_ids == house_ids
+    origin_is_work = origin_ids == work_ids
+
+    commute_to_work = previous_is_house & ~origin_is_work
+    commute_to_house = (
+        ~commute_to_work & previous_is_work & ~origin_is_house
+    )
+    commute_to_work = commute_to_work | (
+        ~commute_to_work & ~commute_to_house & ~origin_is_work
+    )
+    commute_targets = torch.where(commute_to_work, work_ids, house_ids)
+    commute_targets = commute_targets.expand(-1, num_stations, -1)
+    commute_one_hot = F.one_hot(
+        commute_targets, num_classes=num_stations
+    ).to(dtype=station_probs.dtype)
+    commute_routes = torch.einsum(
+        "up,upod->uod", previous_commute_probs, commute_one_hot
+    )
+
+    leisure_routes = torch.eye(
+        num_stations, dtype=station_probs.dtype, device=device
+    ).expand(num_users, -1, -1)
+    punctual_distribution = torch.softmax(
+        preferences + popularity.reshape(1, num_stations), dim=-1
+    )
+    punctual_routes = punctual_distribution[:, None, :].expand(
+        -1, num_stations, -1
+    )
+
+    return torch.stack(
+        (leisure_routes, commute_routes, punctual_routes), dim=1
+    )
 
 
 @Registry.register_substep("sample_users", "transition")
 class SampleUsers(SubstepTransition):
-  def __init__(self, *args, **kwargs):
-    super().__init__(*args, **kwargs)
+    def forward(self, state, action):
+        num_users = get_var(state, self.input_variables["n_users"]).to(
+            dtype=torch.float32
+        )
+        num_travels = get_var(state, self.input_variables["n_travels"]).to(
+            dtype=torch.float32
+        )
+        travelling = get_var(state, self.input_variables["travelling"])
 
-  def forward(self, state, action):
-    n_users, n_travels, travelling = get_sample_users_input(state, self.input_variables)
+        selection_probability = 1.0 - torch.pow(
+            1.0 - num_users.reciprocal(), num_travels
+        )
+        expected_activity = torch.ones_like(
+            travelling, dtype=torch.float32
+        ) * selection_probability.reshape(())
+        return {self.output_variables[0]: expected_activity}
 
-    travelling = zeros(travelling.shape, {"dtype": "float"})
-
-    p = 1/n_users
-
-    n_users = int(n_users[0])
-    n_travels = int(n_travels[0])
-
-    for i in range(n_travels):
-      travelling = logical_or(discrete_sample(p, (n_users)), travelling)
-
-    return { self.output_variables[0]: travelling }
 
 @Registry.register_substep("choose_type_travel", "policy")
 class ChooseTypeTravel(SubstepAction):
-  def __init__(self, *args, **kwargs):
-    super().__init__(*args, **kwargs)
+    def forward(self, state, observation):
+        travelling = get_var(state, self.input_variables["travelling"])
+        type_parameter_name = self.input_variables["type_logits"].replace(
+            "/", "_"
+        )
+        type_logits = state["parameters"][type_parameter_name]
+        age_groups = get_var(state, self.input_variables["age_group"]).long()
 
-  def forward(self, state, observations):
-    travelling, probs, age_group = get_choose_type_input(state, self.input_variables)
+        type_probabilities = torch.softmax(type_logits[age_groups], dim=-1)
+        type_weights = travelling.to(dtype=type_probabilities.dtype)[:, None]
+        return {
+            self.output_variables[0]: type_weights * type_probabilities
+        }
 
-    for i in range(len(travelling)):
-      if travelling[i]:
-        travelling[i] = _sample_categorical(torch.log(probs[age_group[i]])) + 1
-
-    return { self.output_variables[0]: travelling }
 
 @Registry.register_substep("define_type", "transition")
 class DefineType(SubstepTransition):
-  def __init__(self, *args, **kwargs):
-    super().__init__(*args, **kwargs)
+    def forward(self, state, action):
+        type_weights = action["user"][self.output_variables[0]]
+        return {self.output_variables[0]: type_weights}
 
-  def forward(self, state, action):
-    travelling = get_define_type_input(state, self.input_variables)
-
-    travelling = action["user"]["travelling"]
-
-    return { self.output_variables[0]: travelling }
-
-@Registry.register_substep("find_bike", "observation")
-class FindBike(SubstepObservation):
-  def __init__(self, *args, **kwargs):
-    super().__init__(*args, **kwargs)
-
-  def forward(self, state):
-    travelling, user_pos, num_bikes = get_find_bike_input(state, self.input_variables)
-
-    _bikes = zeros(num_bikes.shape, {"dtype": "float"}).copy_(num_bikes)
-
-    can_travel = zeros(travelling.shape, {"dtype": "float"})
-
-    for i in range(len(travelling)):
-      if travelling[i]:
-        if _bikes[user_pos[i]] > 0:
-          _bikes[user_pos[i]] -= 1
-          can_travel[i] = 1
-          
-    return { self.output_variables[0]: can_travel }
 
 @Registry.register_substep("choose_target", "policy")
 class ChooseTarget(SubstepAction):
-  def __init__(self, *args, **kwargs):
-    super().__init__(*args, **kwargs)
+    def forward(self, state, observation):
+        type_weights = get_var(state, self.input_variables["type_weights"])
+        station_probs = get_var(state, self.input_variables["station_probs"])
+        previous_commute_probs = get_var(
+            state, self.input_variables["previous_commute_probs"]
+        )
+        preferences = get_var(
+            state, self.input_variables["station_prefs"]
+        ).to(dtype=station_probs.dtype)
+        houses = get_var(state, self.input_variables["house"]).long()
+        works = get_var(state, self.input_variables["work"]).long()
+        popularity = get_var(
+            state, self.input_variables["station_pop"]
+        ).to(dtype=station_probs.dtype)
 
-  def forward(self, state, observations):
-    travelling, user_pos, prev_commute, prefs, house, work, popularity, travel_list = get_choose_target_input(state, self.input_variables)
-    n = 0
+        routes = _route_probabilities(
+            station_probs,
+            previous_commute_probs,
+            preferences,
+            houses,
+            works,
+            popularity,
+        )
+        candidate_flows = (
+            type_weights[:, :, None, None]
+            * station_probs[:, None, :, None]
+            * routes
+        )
+        return {self.output_variables[0]: candidate_flows}
 
-    travel_list = zeros(travel_list.shape, {"dtype": "float"})
 
-    can_travel = observations['can_travel']
-
-    travelling = torch.where(can_travel > 0, travelling, torch.zeros_like(travelling))
-
-    for i in range(len(travelling)):
-      if travelling[i] == 1:
-        target = user_pos[i]
-
-        travel_list[n,0] = i
-        travel_list[n,1] = 1
-        travel_list[n,2] = user_pos[i]
-        travel_list[n,3] = target
-        travel_list[n,4] = 1
-        n += 1
-
-      elif travelling[i] == 2:
-        if prev_commute[i] == house[i] and user_pos[i] != work[i]:
-          target = work[i]
-        elif prev_commute[i] == work[i] and user_pos[i] != house[i]:
-          target = house[i]
-        elif user_pos[i] != work[i]:
-          target = work[i]
-        else:
-          target = house[i]
-
-        travel_list[n,0] = i
-        travel_list[n,1] = 2
-        travel_list[n,2] = user_pos[i]
-        travel_list[n,3] = target
-        travel_list[n,4] = 1
-        n += 1
-
-      elif travelling[i] == 3:
-        target = _sample_categorical(popularity + prefs[i])
-
-        travel_list[n,0] = i
-        travel_list[n,1] = 3
-        travel_list[n,2] = user_pos[i]
-        travel_list[n,3] = target
-        travel_list[n,4] = 1
-        n += 1
-
-    return { self.output_variables[0]: travel_list }
-
-  @Registry.register_substep("travel", "transition")
-  class Travel(SubstepTransition):
-    def __init__(self, *args, **kwargs):
-      super().__init__(*args, **kwargs)
-
+@Registry.register_substep("travel", "transition")
+class Travel(SubstepTransition):
     def forward(self, state, action):
-      user_pos, num_bikes, prev_commute, travel_list = get_travel_input(state, self.input_variables)
+        candidate_flows = action["user"]["candidate_flows"]
+        station_probs = get_var(
+            state, self.input_variables["station_probs"]
+        ).to(dtype=candidate_flows.dtype)
+        bikes = get_var(state, self.input_variables["bikes"]).reshape(-1).to(
+            dtype=candidate_flows.dtype
+        )
+        previous_commute_probs = get_var(
+            state, self.input_variables["previous_commute_probs"]
+        ).to(dtype=candidate_flows.dtype)
+        travel_counts = get_var(
+            state, self.input_variables["travel_counts"]
+        ).to(dtype=candidate_flows.dtype)
 
-      travel_list = action['user']['travel_list']
+        demand_by_origin = candidate_flows.sum(dim=(0, 1, 3))
+        accepted_fraction = -torch.expm1(
+            -bikes.clamp_min(0.0) / demand_by_origin.clamp_min(1e-8)
+        )
+        accepted_flows = candidate_flows * accepted_fraction[
+            None, None, :, None
+        ]
+        step_counts = accepted_flows.sum(dim=0)
 
-      for user, type, start, end, valid in travel_list:
-        if int(valid) == 1:
-          user_pos[int(user)] = end
-          num_bikes[int(start)] -= 1
-          num_bikes[int(end)] += 1
-          if int(type) == 2:
-            prev_commute[int(user)] = end
+        departures_by_user = accepted_flows.sum(dim=(1, 3))
+        arrivals_by_user = accepted_flows.sum(dim=(1, 2))
+        next_station_probs = station_probs - departures_by_user + arrivals_by_user
 
-      return { 
-        self.output_variables[0]: user_pos,
-        self.output_variables[1]: num_bikes,
-        self.output_variables[2]: prev_commute,
-        self.output_variables[3]: travel_list
-        }
+        commute_arrivals = accepted_flows[:, 1].sum(dim=1)
+        commute_mass = commute_arrivals.sum(dim=1, keepdim=True)
+        next_commute_probs = (
+            previous_commute_probs * (1.0 - commute_mass) + commute_arrivals
+        )
+
+        departures = step_counts.sum(dim=(0, 2))
+        arrivals = step_counts.sum(dim=(0, 1))
+        next_bikes = (bikes - departures + arrivals).clamp_min(0.0)
+        next_counts = travel_counts + step_counts
+
+        outputs = (
+            next_station_probs,
+            next_bikes,
+            next_commute_probs,
+            next_counts,
+        )
+        return dict(zip(self.output_variables, outputs))
