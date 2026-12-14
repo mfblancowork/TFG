@@ -78,7 +78,8 @@ def calibration_step(
     target_data: torch.Tensor,
 ) -> float:
     optimizer.zero_grad(set_to_none=True)
-    predictions = run_simulation(runner)
+    target_data = target_data*100000.0
+    predictions = run_simulation(runner)*100000.0
     if predictions.shape != target_data.shape:
         raise ValueError(
             f"Prediction shape {tuple(predictions.shape)} does not match "
@@ -101,7 +102,7 @@ def calibrate_model(
     target_path: Path,
     num_epochs: int,
     learning_rate: float,
-) -> None:
+) -> torch.Tensor:
     config = read_config(str(config_path))
     metadata = config["simulation_metadata"]
     type_ids = config["state"]["environment"]["type_travel"]["value"]
@@ -119,6 +120,30 @@ def calibrate_model(
     for epoch in range(num_epochs):
         loss = calibration_step(runner, optimizer, target_data)
         print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {loss:.8f}")
+
+    probabilities = torch.softmax(
+        runner.initializer.parameters_dict[
+            "environment_type_of_travel_logits"
+        ].detach(),
+        dim=-1,
+    ).cpu()
+
+    type_ids = config["state"]["environment"]["type_travel"]["value"]
+    output_path = (
+        PROJECT_ROOT
+        / "data"
+        / "synthetic"
+        / "calibrated_travel_type_probabilities.csv"
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(
+        probabilities.numpy(),
+        columns=[f"type_{type_id}" for type_id in type_ids],
+    ).to_csv(output_path, index=False)
+
+    print("Calibrated type probabilities:")
+    print(probabilities)
+    return probabilities
 
 
 def main() -> None:
