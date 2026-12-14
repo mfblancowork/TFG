@@ -71,14 +71,30 @@ state:
         - 3
       dtype: 'float'
       initialization_function:
-        generator: 'read_log_probs_from_file'
+        # generator: 'read_log_probs_from_file'
+        # arguments:
+        #   file_path:
+        #     name: 'Travel Type Probability File'
+        #     learnable: false
+        #     shape: null
+        #     value: ${simulation_metadata.travel_probs_file}
+        #     initialization_function: null
+        generator: 'random_probs'
         arguments:
-          file_path:
-            name: 'Travel Type Probability File'
-            learnable: false
-            shape: null
-            value: ${simulation_metadata.travel_probs_file}
-            initialization_function: null
+            mu:
+              name: 'Mu for Normal'
+              learnable: false
+              shape:
+                - 1
+              value: 0
+              initialization_function: null
+            sigma:
+              name: 'Sigma for Normal'
+              learnable: false
+              shape:
+                - 1
+              value: 1
+              initialization_function: null
     number_travels: 
       name: 'Max Number of Travels per Time Step'
       learnable: false
