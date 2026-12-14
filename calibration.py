@@ -1,137 +1,140 @@
-import warnings
-warnings.simplefilter("ignore")
+import argparse
+from pathlib import Path
 
+import pandas as pd
 import torch
-import torch.nn as nn
+import torch.nn.functional as F
 import torch.optim as optim
+from agent_torch.core import Registry, Runner
+from agent_torch.core.helpers import read_config
 
-class LearnableParams(nn.Module):
-    """A neural network module that generates bounded parameters"""
-    def __init__(self, num_params, device='cpu'):
-        super().__init__()
-        self.device = device
-        self.num_params = num_params
-        self.learnable_params = nn.Parameter(torch.rand(num_params, device=self.device))
-        self.min_values = torch.tensor(2.0, device=self.device)
-        self.max_values = torch.tensor(3.5, device=self.device)
-        self.sigmoid = nn.Sigmoid()
-        self.softmax = nn.Softmax()
-
-    def forward(self):
-        out = self.learnable_params
-        # Bound output between min_values and max_values
-        out = self.min_values + (self.max_values - self.min_values) * self.sigmoid(out)
-        return out
+import init_functions  # Register initialization helpers.
+import substeps  # Register AgentTorch substeps.
 
 
-def execute(runner, n_steps=5):
-    """Execute simulation and compute loss"""
-    runner.step(n_steps)
-    labels = runner.state_trajectory[-1][-1]['environment']['daily_infected']
-    return labels.sum()
+PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
+DEFAULT_TARGET = (
+    PROJECT_ROOT
+    / "data"
+    / "synthetic"
+    / "aggregation_results"
+    / "overall_aggregation.csv"
+)
 
 
-def optimize_internal_params():
-    # Execute simulation and compute gradients
-    loss = execute(runner)
-    loss.backward()
-    
-    # Get gradients of learnable parameters
-    learn_params_grad = [(name, param, param.grad) 
-                        for (name, param) in runner.named_parameters()]
-    return learn_params_grad
+def load_target_data(
+    target_path: Path,
+    type_ids: list[int],
+    num_stations: int,
+) -> torch.Tensor:
+    route_columns = ["Type", "Origin", "End"]
+    target_frame = pd.read_csv(target_path)
+    if not set(route_columns + ["num_travels"]).issubset(target_frame.columns):
+        raise ValueError(f"Target CSV has an unexpected schema: {target_path}")
+    if target_frame.duplicated(route_columns).any():
+        raise ValueError("Target CSV contains duplicate type/route combinations")
 
-def optimize_external_params():
-    # Create external parameters
-    external_params = nn.Parameter(
-        torch.tensor([2.7, 3.8, 4.6], requires_grad=True)[:, None]
+    route_index = pd.MultiIndex.from_product(
+        [type_ids, range(num_stations), range(num_stations)],
+        names=route_columns,
     )
-    
-    # Set parameters in the runner
-    learnable_params = runner.named_parameters()
-    params_dict = {next(iter(learnable_params))[0]: external_params}
-    runner._set_parameters(params_dict)
-    
-    # Execute and compute gradients
-    loss = execute(runner)
-    loss.backward()
-    return external_params.grad
-
-def optimize_with_generator():
-    # Create generator model
-    learn_model = LearnableParams(3)
-    params = learn_model()[:, None]
-    
-    # Execute and compute gradients
-    loss = execute(runner)
-    loss.backward()
-    
-    # Get gradients of generator parameters
-    learn_params_grad = [(param, param.grad) 
-                        for (name, param) in learn_model.named_parameters()]
-    return learn_params_grad
+    keyed_target = target_frame.set_index(route_columns)["num_travels"]
+    unexpected_routes = keyed_target.index.difference(route_index)
+    if not unexpected_routes.empty:
+        raise ValueError(
+            f"Target CSV contains routes outside the configured grid: "
+            f"{unexpected_routes.tolist()[:5]}"
+        )
+    target = keyed_target.reindex(route_index, fill_value=0)
+    values = torch.as_tensor(
+        target.to_numpy(copy=True), dtype=torch.float32
+    )
+    if not torch.isfinite(values).all() or (values < 0).any():
+        raise ValueError("Target proportions must be finite and non-negative")
+    if not torch.isclose(values.sum(), torch.tensor(1.0), atol=1e-5):
+        raise ValueError("Target proportions must sum to one")
+    return values
 
 
-def setup_calibration(runner):
-    # Get learnable parameters
-    learn_params = [(name, params) for (name, params) in runner.named_parameters()]
-    
-    # Create optimizer
-    optimizer = optim.Adam(runner.parameters(), lr=0.01)
-    
-    return optimizer
-
-
-def run_simulation(runner):
-    # Get simulation parameters
-    num_steps = runner.config['simulation_metadata']['num_steps_per_episode']
-    
-    # Run simulation steps
+def run_simulation(runner: Runner) -> torch.Tensor:
+    learnable_parameters = runner.initializer.parameters_dict
+    runner.reset_state()
+    runner.initializer.parameters_dict = learnable_parameters
+    # AgentTorch deep-copies non-dict state values, which would detach its ParameterDict.
+    runner.state["parameters"] = {
+        name: parameter for name, parameter in learnable_parameters.items()
+    }
+    num_steps = runner.config["simulation_metadata"]["num_steps_per_episode"]
     runner.step(num_steps)
-    
-    # Get final trajectory
-    final_trajectory = runner.state_trajectory[-1][-1]
-    
-    return final_trajectory
+
+    counts = runner.state["environment"]["travel_counts"]
+    return counts.reshape(-1) / counts.sum().clamp_min(1e-8)
 
 
-def calibration_step(runner, optimizer, target_data):
-    # Zero gradients
-    optimizer.zero_grad()
-    
-    # Run simulation
-    trajectory = run_simulation(runner)
-    
-    # Calculate loss (example using infected counts)
-    preds = trajectory['environment']['daily_infected']
-    loss = torch.nn.functional.mse_loss(preds, target_data)
-    
-    # Backward pass
+def calibration_step(
+    runner: Runner,
+    optimizer: optim.Optimizer,
+    target_data: torch.Tensor,
+) -> float:
+    optimizer.zero_grad(set_to_none=True)
+    predictions = run_simulation(runner)
+    if predictions.shape != target_data.shape:
+        raise ValueError(
+            f"Prediction shape {tuple(predictions.shape)} does not match "
+            f"target shape {tuple(target_data.shape)}"
+        )
+
+    loss = F.mse_loss(predictions, target_data)
+    if not loss.requires_grad:
+        raise RuntimeError("Calibration loss is disconnected from model parameters")
     loss.backward()
-    
-    # Update parameters
+    if not any(parameter.grad is not None for parameter in runner.parameters()):
+        raise RuntimeError("Calibration produced no parameter gradients")
+
     optimizer.step()
-    
     return loss.item()
 
 
-def calibrate_model(method='internal', num_epochs=10):
+def calibrate_model(
+    config_path: Path,
+    target_path: Path,
+    num_epochs: int,
+    learning_rate: float,
+) -> None:
+    config = read_config(str(config_path))
+    metadata = config["simulation_metadata"]
+    type_ids = config["state"]["environment"]["type_travel"]["value"]
+    target_data = load_target_data(
+        target_path,
+        type_ids=type_ids,
+        num_stations=metadata["num_stations"],
+    )
+
+    runner = Runner(config, Registry())
+    runner.init()
+    target_data = target_data.to(runner.device)
+    optimizer = optim.Adam(runner.parameters(), lr=learning_rate)
+
     for epoch in range(num_epochs):
-        if method == 'internal':
-            gradients = optimize_internal_params()
-        elif method == 'external':
-            gradients = optimize_external_params()
-        else:  # generator
-            gradients = optimize_with_generator()
-            
-        print(f"Epoch {epoch}, gradients: {gradients}")
-        # Add your optimizer step here
-        calibration_step()
+        loss = calibration_step(runner, optimizer, target_data)
+        print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {loss:.8f}")
 
 
-optimizer = setup_calibration(runner)
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-c", "--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET)
+    parser.add_argument("--epochs", type=int, default=200)
+    parser.add_argument("--learning-rate", type=float, default=0.01)
+    args = parser.parse_args()
+    calibrate_model(
+        config_path=args.config,
+        target_path=args.target,
+        num_epochs=args.epochs,
+        learning_rate=args.learning_rate,
+    )
 
-# Run calibration loop
-for epoch in range(100):
-    loss = calibration_step(runner, optimizer, target_data)
-    print(f"Epoch {epoch}, Loss: {loss}")
+
+if __name__ == "__main__":
+    main()
