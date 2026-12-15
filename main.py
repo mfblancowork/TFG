@@ -19,30 +19,24 @@ OUTPUT_FOLDER = PROJECT_ROOT / "data" / "synthetic" / "simulated_results"
 
 def travel_counts_to_dataframe(
     travel_counts: torch.Tensor,
-    type_ids: list[int],
 ) -> pd.DataFrame:
     if travel_counts.ndim != 3:
         raise ValueError(
             "Expected travel counts shaped [types, origins, destinations]"
         )
 
-    num_types, num_origins, num_destinations = travel_counts.shape
-    if len(type_ids) != num_types:
-        raise ValueError(
-            f"Expected {num_types} configured travel types, found {len(type_ids)}"
-        )
+    _, num_origins, num_destinations = travel_counts.shape
     route_index = pd.MultiIndex.from_product(
         [
-            type_ids,
             range(num_origins),
             range(num_destinations),
         ],
-        names=["Type", "Origin", "End"],
+        names=["Origin", "End"],
     )
     return pd.DataFrame(
         {
             "num_travels": (
-                travel_counts.detach().cpu().reshape(-1).numpy()
+                travel_counts.sum(dim=0).detach().cpu().reshape(-1).numpy()
             )
         },
         index=route_index,
@@ -58,7 +52,6 @@ def main() -> None:
     metadata = config["simulation_metadata"]
     num_episodes = metadata["num_episodes"]
     num_steps_per_episode = metadata["num_steps_per_episode"]
-    type_ids = config["state"]["environment"]["type_travel"]["value"]
 
     runner = Runner(config, Registry())
     runner.init()
@@ -75,9 +68,7 @@ def main() -> None:
 
         counts = runner.state["environment"]["travel_counts"]
         output_path = OUTPUT_FOLDER / f"all_travels_episode_{episode}.csv"
-        travel_counts_to_dataframe(counts, type_ids).to_csv(
-            output_path, index=False
-        )
+        travel_counts_to_dataframe(counts).to_csv(output_path, index=False)
         print(f"Saved episode counts to {output_path}")
 
     print(":: execution completed")

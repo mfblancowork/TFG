@@ -13,7 +13,7 @@ OUTPUT_FOLDER = PROJECT_ROOT / "data" / "synthetic" / "aggregation_results"
 
 def aggregate_csv(data: pd.DataFrame) -> pd.Series:
     """Count raw trip rows or sum pre-aggregated travel weights."""
-    route_columns = ["Type", "Origin", "End"]
+    route_columns = ["Origin", "End"]
     missing_columns = set(route_columns) - set(data.columns)
     if missing_columns:
         raise ValueError(f"CSV is missing route columns: {sorted(missing_columns)}")
@@ -34,25 +34,23 @@ def aggregate_csv(data: pd.DataFrame) -> pd.Series:
 
 def aggregate_aggregations(
     per_file: pd.DataFrame,
-    type_ids: list[int],
     station_ids: list[int],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return complete per-file proportions and their unweighted mean."""
-    route_columns = ["Type", "Origin", "End"]
+    route_columns = ["Origin", "End"]
     files = per_file["file"].drop_duplicates().tolist()
-    if not files or not type_ids or not station_ids:
-        raise ValueError("Files, travel types, and stations must all be non-empty")
-    unknown_types = set(per_file["Type"].unique()) - set(type_ids)
+    if not files or not station_ids:
+        raise ValueError("Files and stations must both be non-empty")
     unknown_stations = set(per_file["Origin"].unique()) | set(per_file["End"].unique())
     unknown_stations -= set(station_ids)
-    if unknown_types or unknown_stations:
+    if unknown_stations:
         raise ValueError(
             f"Input routes are outside the configured grid: "
-            f"types={sorted(unknown_types)}, stations={sorted(unknown_stations)}"
+            f"stations={sorted(unknown_stations)}"
         )
 
     full_index = pd.MultiIndex.from_product(
-        [files, type_ids, station_ids, station_ids],
+        [files, station_ids, station_ids],
         names=["file", *route_columns],
     )
     complete = (
@@ -70,7 +68,6 @@ def aggregate_aggregations(
 
 def aggregate_folder(
     input_folder: Path,
-    type_ids: list[int] | None = None,
     station_ids: list[int] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     csv_files = sorted(input_folder.glob("*.csv"))
@@ -86,12 +83,10 @@ def aggregate_folder(
         summaries.append(summary)
 
     per_file = pd.concat(summaries, ignore_index=True)
-    if type_ids is None:
-        type_ids = sorted(per_file["Type"].unique().tolist())
     if station_ids is None:
         max_station = int(max(per_file["Origin"].max(), per_file["End"].max()))
         station_ids = list(range(max_station + 1))
-    return aggregate_aggregations(per_file, type_ids, station_ids)
+    return aggregate_aggregations(per_file, station_ids)
 
 
 def main() -> None:
@@ -100,11 +95,9 @@ def main() -> None:
     args = parser.parse_args()
 
     config = read_config(str(PROJECT_ROOT / "config.yaml"))
-    type_ids = config["state"]["environment"]["type_travel"]["value"]
     station_ids = list(range(config["simulation_metadata"]["num_stations"]))
     per_file, overall = aggregate_folder(
         args.input_folder,
-        type_ids=type_ids,
         station_ids=station_ids,
     )
     OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)

@@ -25,21 +25,20 @@ DEFAULT_TARGET = (
 
 def load_target_data(
     target_path: Path,
-    type_ids: list[int],
     num_stations: int,
 ) -> torch.Tensor:
-    route_columns = ["Type", "Origin", "End"]
+    route_columns = ["Origin", "End"]
     target_frame = pd.read_csv(target_path)
     if not set(route_columns + ["num_travels"]).issubset(target_frame.columns):
         raise ValueError(f"Target CSV has an unexpected schema: {target_path}")
-    if target_frame.duplicated(route_columns).any():
-        raise ValueError("Target CSV contains duplicate type/route combinations")
 
     route_index = pd.MultiIndex.from_product(
-        [type_ids, range(num_stations), range(num_stations)],
+        [range(num_stations), range(num_stations)],
         names=route_columns,
     )
-    keyed_target = target_frame.set_index(route_columns)["num_travels"]
+    keyed_target = (
+        target_frame.groupby(route_columns)["num_travels"].sum()
+    )
     unexpected_routes = keyed_target.index.difference(route_index)
     if not unexpected_routes.empty:
         raise ValueError(
@@ -61,7 +60,6 @@ def run_simulation(runner: Runner) -> torch.Tensor:
     learnable_parameters = runner.initializer.parameters_dict
     runner.reset_state()
     runner.initializer.parameters_dict = learnable_parameters
-    # AgentTorch deep-copies non-dict state values, which would detach its ParameterDict.
     runner.state["parameters"] = {
         name: parameter for name, parameter in learnable_parameters.items()
     }
@@ -69,7 +67,8 @@ def run_simulation(runner: Runner) -> torch.Tensor:
     runner.step(num_steps)
 
     counts = runner.state["environment"]["travel_counts"]
-    return counts.reshape(-1) / counts.sum().clamp_min(1e-8)
+    combined_counts = counts.sum(dim=0)
+    return combined_counts.reshape(-1) / combined_counts.sum().clamp_min(1e-8)
 
 
 def calibration_step(
@@ -102,47 +101,50 @@ def calibrate_model(
     target_path: Path,
     num_epochs: int,
     learning_rate: float,
+    num_calibrations: float
 ) -> torch.Tensor:
     config = read_config(str(config_path))
     metadata = config["simulation_metadata"]
-    type_ids = config["state"]["environment"]["type_travel"]["value"]
     target_data = load_target_data(
         target_path,
-        type_ids=type_ids,
         num_stations=metadata["num_stations"],
     )
+    for run in range(num_calibrations):
 
-    runner = Runner(config, Registry())
-    runner.init()
-    target_data = target_data.to(runner.device)
-    optimizer = optim.Adam(runner.parameters(), lr=learning_rate)
+        runner = Runner(config, Registry())
+        runner.init()
+        target_data = target_data.to(runner.device)
+        optimizer = optim.Adam(runner.parameters(), lr=learning_rate)
 
-    for epoch in range(num_epochs):
-        loss = calibration_step(runner, optimizer, target_data)
-        print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {loss:.8f}")
+        for epoch in range(num_epochs):
+            loss = calibration_step(runner, optimizer, target_data)
+            print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {loss:.8f}")
 
-    probabilities = torch.softmax(
-        runner.initializer.parameters_dict[
-            "environment_type_of_travel_logits"
-        ].detach(),
-        dim=-1,
-    ).cpu()
+        probabilities = torch.softmax(
+            runner.initializer.parameters_dict[
+                "environment_type_of_travel_logits"
+            ].detach(),
+            dim=-1,
+        ).cpu()
 
-    type_ids = config["state"]["environment"]["type_travel"]["value"]
-    output_path = (
-        PROJECT_ROOT
-        / "data"
-        / "synthetic"
-        / "calibrated_travel_type_probabilities.csv"
-    )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(
-        probabilities.numpy(),
-        columns=[f"type_{type_id}" for type_id in type_ids],
-    ).to_csv(output_path, index=False)
+        type_ids = config["state"]["environment"]["type_travel"]["value"]
+        string = "calibrated_travel_type_probabilities" + str(run) + ".csv"
+        output_path = (
+            PROJECT_ROOT
+            / "data"
+            / "synthetic"
+            / "calibration_results"
+            / Path(string)
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(
+            probabilities.numpy(),
+            columns=[f"type_{type_id}" for type_id in type_ids],
+        ).to_csv(output_path, index=False)
 
-    print("Calibrated type probabilities:")
-    print(probabilities)
+        print("Calibrated type probabilities:")
+        print(probabilities)
+
     return probabilities
 
 
@@ -152,12 +154,14 @@ def main() -> None:
     parser.add_argument("--target", type=Path, default=DEFAULT_TARGET)
     parser.add_argument("--epochs", type=int, default=200)
     parser.add_argument("--learning-rate", type=float, default=0.01)
+    parser.add_argument("--runs", type=int, default=5)
     args = parser.parse_args()
     calibrate_model(
         config_path=args.config,
         target_path=args.target,
         num_epochs=args.epochs,
         learning_rate=args.learning_rate,
+        num_calibrations=args.runs
     )
 
 
