@@ -14,13 +14,28 @@ import substeps  # Register AgentTorch substeps.
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
-DEFAULT_TARGET = (
+DEFAULT_DATASET = (
     PROJECT_ROOT
-    / "data"
     / "synthetic"
-    / "aggregation_results"
-    / "overall_aggregation.csv"
+    / "experiment_set_1"
+    / "data"
 )
+DEFAULT_TARGET = DEFAULT_DATASET / "aggregation_results" / "overall_aggregation.csv"
+
+
+def dataset_folder(config_path: Path) -> Path:
+    resolved = config_path.resolve()
+    try:
+        relative = resolved.relative_to(PROJECT_ROOT)
+    except ValueError:
+        return DEFAULT_DATASET
+    if (
+        len(relative.parts) >= 2
+        and relative.parts[0] in {"synthetic", "real_case"}
+        and relative.parts[1].startswith("experiment_set_")
+    ):
+        return PROJECT_ROOT / relative.parts[0] / relative.parts[1] / "data"
+    return DEFAULT_DATASET
 
 
 def load_target_data(
@@ -129,13 +144,19 @@ def calibrate_model(
 
         type_ids = config["state"]["environment"]["type_travel"]["value"]
         string = "calibrated_travel_type_probabilities" + str(run) + ".csv"
-        output_path = (
-            PROJECT_ROOT
-            / "data"
-            / "synthetic"
-            / "calibration_results"
-            / Path(string)
-        )
+        resolved_config = config_path.resolve()
+        if (
+            resolved_config.parent.name.startswith("experiment_")
+            and resolved_config.parent.parent.name == "calibration_results"
+        ):
+            output_folder = resolved_config.parent
+        else:
+            output_folder = (
+                DEFAULT_DATASET
+                / "calibration_results"
+                / "experiment_1"
+            )
+        output_path = output_folder / Path(string)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(
             probabilities.numpy(),
@@ -151,14 +172,19 @@ def calibrate_model(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("-c", "--config", type=Path, default=DEFAULT_CONFIG)
-    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET)
+    parser.add_argument("--target", type=Path)
     parser.add_argument("--epochs", type=int, default=200)
     parser.add_argument("--learning-rate", type=float, default=0.01)
     parser.add_argument("--runs", type=int, default=5)
     args = parser.parse_args()
+    target_path = args.target or (
+        dataset_folder(args.config)
+        / "aggregation_results"
+        / "overall_aggregation.csv"
+    )
     calibrate_model(
         config_path=args.config,
-        target_path=args.target,
+        target_path=target_path,
         num_epochs=args.epochs,
         learning_rate=args.learning_rate,
         num_calibrations=args.runs

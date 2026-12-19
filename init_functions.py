@@ -1,12 +1,21 @@
 # functions that initialize properties of agents/objects
 
 import math
+from pathlib import Path
 import torch
 from agent_torch.core.registry import Registry
 from agent_torch.core.helpers import random_normal, discrete_sample
 import pandas as pd
 
 dtype_dict = {"int": torch.int32, "float": torch.float32}
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+
+def resolve_data_path(file_path):
+    path = Path(file_path)
+    if path.is_absolute():
+        return path
+    return PROJECT_ROOT / path
 
 
 @Registry.register_helper("random_float", "initialization")
@@ -73,8 +82,10 @@ def zeros(shape, params):
 
 @Registry.register_helper("read_from_file", "initialization")
 def read_from_file(shape, params):
-    file_path = params["file_path"]
-    if not file_path.endswith(".csv"):
+    file_path = resolve_data_path(params["file_path"])
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Initialization file not found: {file_path}")
+    if file_path.suffix.lower() != ".csv":
         raise ValueError(f"Unsupported initialization file: {file_path}")
     data = pd.read_csv(file_path)
     return torch.as_tensor(data.to_numpy(copy=True)).squeeze()
@@ -82,8 +93,10 @@ def read_from_file(shape, params):
 
 @Registry.register_helper("read_float_from_file", "initialization")
 def read_float_from_file(shape, params):
-    file_path = params["file_path"]
-    if not file_path.endswith(".csv"):
+    file_path = resolve_data_path(params["file_path"])
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Initialization file not found: {file_path}")
+    if file_path.suffix.lower() != ".csv":
         raise ValueError(f"Unsupported initialization file: {file_path}")
     data = pd.read_csv(file_path)
     return torch.as_tensor(data.to_numpy(copy=True), dtype=torch.float32).squeeze()

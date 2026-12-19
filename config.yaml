@@ -13,19 +13,19 @@ simulation_metadata:
   num_users: 200
   num_travels_per_step: 150
 
-  # stations_coords_file: 'data/synthetic/station-coords.csv'
-  # bikes_coords_file: 'data/synthetic/bike-coords.csv'
-  # users_coords_file: 'data/synthetic/users-coords.csv'
-  age_probs_file: 'data/synthetic/age-probs.csv'
-  #bikes_station_file: 'data/synthetic/bike-station.csv'
-  stations_bike_number_file: 'data/synthetic/station-bike-number.csv'
-  station_popularity_file: 'data/synthetic/station-popularity.csv'
-  travel_probs_file: 'data/synthetic/travel-probs-per-group.csv'
-  user_pref_file: 'data/synthetic/user-pref.csv'
-  user_work_file: 'data/synthetic/user-work.csv'
-  user_house_file: 'data/synthetic/user-house.csv'
-  user_start_file: 'data/synthetic/user-start.csv'
-  user_age_file: 'data/synthetic/user-age.csv'
+  # stations_coords_file: 'synthetic/experiment_set_1/data/station-coords.csv'
+  # bikes_coords_file: 'synthetic/experiment_set_1/data/bike-coords.csv'
+  # users_coords_file: 'synthetic/experiment_set_1/data/users-coords.csv'
+  age_probs_file: 'synthetic/experiment_set_1/data/age-probs.csv'
+  #bikes_station_file: 'synthetic/experiment_set_1/data/bike-station.csv'
+  stations_bike_number_file: 'synthetic/experiment_set_1/data/station-bike-number.csv'
+  station_popularity_file: 'synthetic/experiment_set_1/data/station-popularity.csv'
+  travel_probs_file: 'synthetic/experiment_set_1/data/travel-probs-per-group.csv'
+  user_pref_file: 'synthetic/experiment_set_1/data/user-pref.csv'
+  user_work_file: 'synthetic/experiment_set_1/data/user-work.csv'
+  user_house_file: 'synthetic/experiment_set_1/data/user-house.csv'
+  user_start_file: 'synthetic/experiment_set_1/data/user-start.csv'
+  user_age_file: 'synthetic/experiment_set_1/data/user-age.csv'
 
 state:
   environment:

@@ -7,8 +7,14 @@ from agent_torch.core.helpers import read_config
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-INPUT_FOLDER = PROJECT_ROOT / "data" / "synthetic" / "generated_results"
-OUTPUT_FOLDER = PROJECT_ROOT / "data" / "synthetic" / "aggregation_results"
+DATASET_FOLDER = (
+    PROJECT_ROOT
+    / "synthetic"
+    / "experiment_set_1"
+    / "data"
+)
+INPUT_FOLDER = DATASET_FOLDER / "simulated_results"
+OUTPUT_FOLDER = DATASET_FOLDER / "aggregation_results"
 
 
 def aggregate_csv(data: pd.DataFrame) -> pd.Series:
@@ -91,19 +97,42 @@ def aggregate_folder(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input-folder", type=Path, default=INPUT_FOLDER)
+    parser.add_argument("-c", "--config", type=Path, default=PROJECT_ROOT / "config.yaml")
+    parser.add_argument("--input-folder", type=Path)
     args = parser.parse_args()
 
-    config = read_config(str(PROJECT_ROOT / "config.yaml"))
+    config_path = args.config.resolve()
+    try:
+        relative = config_path.relative_to(PROJECT_ROOT)
+        if (
+            len(relative.parts) >= 2
+            and relative.parts[0] in {"synthetic", "real_case"}
+            and relative.parts[1].startswith("experiment_set_")
+        ):
+            dataset_folder = (
+                PROJECT_ROOT
+                / relative.parts[0]
+                / relative.parts[1]
+                / "data"
+            )
+        else:
+            dataset_folder = DATASET_FOLDER
+    except ValueError:
+        dataset_folder = DATASET_FOLDER
+
+    input_folder = args.input_folder or dataset_folder / "simulated_results"
+    output_folder = dataset_folder / "aggregation_results"
+
+    config = read_config(str(config_path))
     station_ids = list(range(config["simulation_metadata"]["num_stations"]))
     per_file, overall = aggregate_folder(
-        args.input_folder,
+        input_folder,
         station_ids=station_ids,
     )
-    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
+    output_folder.mkdir(parents=True, exist_ok=True)
 
-    per_file.to_csv(OUTPUT_FOLDER / "per_file_aggregations.csv", index=False)
-    overall.to_csv(OUTPUT_FOLDER / "overall_aggregation.csv", index=False)
+    per_file.to_csv(output_folder / "per_file_aggregations.csv", index=False)
+    overall.to_csv(output_folder / "overall_aggregation.csv", index=False)
 
 
 if __name__ == "__main__":
