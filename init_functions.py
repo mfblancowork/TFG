@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 import torch
 from agent_torch.core.registry import Registry
-from agent_torch.core.helpers import random_normal, discrete_sample
+from agent_torch.core.helpers import random_normal
 import pandas as pd
 
 dtype_dict = {"int": torch.int32, "float": torch.float32}
@@ -68,13 +68,18 @@ def random_probs(shape, params):
 @Registry.register_helper("custom_discrete_sampling", "initialization")
 def custom_discrete_sampling(shape, params):
     """
-    Generates a `Tensor` of the given shape, each value sampled 
+    Generates a `Tensor` of the given shape, each value sampled
     from the given probabilities.
     """
-    
-    tens = torch.argmax(discrete_sample(params['probabilities'], params['probabilities'].shape))
 
-    return tens
+    output_shape = (shape,) if isinstance(shape, int) else tuple(shape)
+    probabilities = params["probabilities"]
+    samples = torch.multinomial(
+        probabilities,
+        num_samples=math.prod(output_shape),
+        replacement=True,
+    )
+    return samples.reshape(output_shape)
 
 @Registry.register_helper("zeros", "initialization")
 def zeros(shape, params):
