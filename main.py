@@ -17,7 +17,7 @@ DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
 OUTPUT_FOLDER = (
     PROJECT_ROOT
     / "synthetic"
-    / "experiment_set_1"
+    / "experiment_set_2"
     / "data"
     / "simulated_results"
 )

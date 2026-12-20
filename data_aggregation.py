@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DATASET_FOLDER = (
     PROJECT_ROOT
     / "synthetic"
-    / "experiment_set_1"
+    / "experiment_set_2"
     / "data"
 )
 INPUT_FOLDER = DATASET_FOLDER / "simulated_results"

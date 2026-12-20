@@ -40,11 +40,14 @@ def random_float(shape, params):
 def random_int(shape, params):
     """
     Generates a `Tensor` of the given shape, with random integers in
-    between and including the lower and upper limit.
+    between and including the lower limit.
     """
 
     max = math.floor(params["upper_limit"])  # does not include max itself.
     min = math.floor(params["lower_limit"])
+
+    if isinstance(shape, int):
+        shape = (shape,)
 
     # torch.randint returns the tensor we need.
     tens = torch.randint(min, max, shape)
@@ -69,7 +72,7 @@ def custom_discrete_sampling(shape, params):
     from the given probabilities.
     """
     
-    tens = torch.argmax(discrete_sample(shape, params)) + 1
+    tens = torch.argmax(discrete_sample(params['probabilities'], params['probabilities'].shape))
 
     return tens
 
@@ -130,6 +133,16 @@ def station_probs_from_file(shape, params):
     return torch.nn.functional.one_hot(
         station_ids, num_classes=num_stations
     ).to(dtype=torch.float32)
+
+@Registry.register_helper("random_station_probs", "initialization")
+def random_station_probs(shape, params):
+    station_ids = random_int(shape[0], {'lower_limit': 0, 'upper_limit': shape[1]}).long().reshape(-1)
+    num_users, num_stations = tuple(shape)
+    if station_ids.numel() != num_users:
+        raise ValueError(f"Expected {num_users} station ids, found {station_ids.numel()}")
+    if (station_ids < 0).any() or (station_ids >= num_stations).any():
+            raise ValueError("Initial station id is outside the configured station range")
+    return torch.nn.functional.one_hot(station_ids, num_classes=num_stations).to(dtype=torch.float32)
 
 
 @Registry.register_helper("station_zero_probs", "initialization")

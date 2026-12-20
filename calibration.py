@@ -152,8 +152,9 @@ def calibrate_model(
             output_folder = resolved_config.parent
         else:
             output_folder = (
-                DEFAULT_DATASET
-                / "calibration_results"
+                PROJECT_ROOT
+                / "synthetic"
+                / "experiment_set_2"
                 / "experiment_1"
             )
         output_path = output_folder / Path(string)
