@@ -3,7 +3,7 @@
 
 simulation_metadata:
   device: 'cpu'
-  num_episodes: 20
+  num_episodes: 100
   num_steps_per_episode: 500
   num_substeps_per_step: 3
   calibration: true
