@@ -13,11 +13,7 @@ simulation_metadata:
   num_users: 200
   num_travels_per_step: 150
 
-  # stations_coords_file: 'synthetic/experiment_set_2/data/station-coords.csv'
-  # bikes_coords_file: 'synthetic/experiment_set_2/data/bike-coords.csv'
-  # users_coords_file: 'synthetic/experiment_set_2/data/users-coords.csv'
   age_probs_file: 'synthetic/experiment_set_2/data/age-probs.csv'
-  #bikes_station_file: 'synthetic/experiment_set_2/data/bike-station.csv'
   stations_bike_number_file: 'synthetic/experiment_set_2/data/station-bike-number.csv'
   station_popularity_file: 'synthetic/experiment_set_2/data/station-popularity.csv'
   travel_probs_file: 'synthetic/experiment_set_2/data/travel-probs-per-group.csv'
@@ -124,22 +120,6 @@ state:
     user:
       number: ${simulation_metadata.num_users}
       properties:
-        # coordinates:
-        #   name: 'Position'
-        #   learnable: false
-        #   shape:
-        #     - ${state.agents.user.number}
-        #     - 2
-        #   dtype: 'int'
-        #   initialization_function:
-        #     generator: 'read_from_file'
-        #     arguments:
-        #       file_path:
-        #         name: 'User Coordinates File'
-        #         learnable: false
-        #         shape: null
-        #         value: ${simulation_metadata.users_coords_file}
-        #         initialization_function: null
         age_group:
           name: 'Age Group'
           learnable: false
@@ -321,22 +301,6 @@ state:
     station:
       number: ${simulation_metadata.num_stations}
       properties:
-        # coordinates:
-        #   name: 'Position'
-        #   learnable: false
-        #   shape:
-        #     - ${state.objects.station.number}
-        #     - 2
-        #   dtype: 'int'
-        #   initialization_function:
-        #     generator: 'read_from_file'
-        #     arguments:
-        #       file_path:
-        #         name: 'Station Coordinates File'
-        #         learnable: false
-        #         shape: null
-        #         value: ${simulation_metadata.stations_coords_file}
-        #         initialization_function: null
         popularity:
           name: 'Popularity of the Station'
           learnable: false
@@ -368,41 +332,6 @@ state:
                 shape: null
                 value: ${simulation_metadata.stations_bike_number_file}
                 initialization_function: null
-    # bike:
-    #   number: ${simulation_metadata.num_bikes}
-    #   properties:
-    #     coordinates:
-    #       name: 'Position'
-    #       learnable: false
-    #       shape:
-    #         - ${state.objects.bike.number}
-    #         - 2
-    #       dtype: 'int'
-    #       initialization_function:
-    #         generator: 'read_from_file'
-    #         arguments:
-    #           file_path:
-    #             name: 'Bike Coordinates File'
-    #             learnable: false
-    #             shape: null
-    #             value: ${simulation_metadata.bikes_coords_file}
-    #             initialization_function: null
-    #     current_station:
-    #       name: 'Station the Bike is at'
-    #       learnable: false
-    #       shape:
-    #         - ${state.objects.bike.number}
-    #         - 1
-    #       dtype: 'int'
-    #       initialization_function:
-    #         generator: 'read_from_file'
-    #         arguments:
-    #           file_path:
-    #             name: 'Bike Station File'
-    #             learnable: false
-    #             shape: null
-    #             value: ${simulation_metadata.bikes_station_file}
-    #             initialization_function: null
 
   network: null
 

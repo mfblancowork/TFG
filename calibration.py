@@ -17,7 +17,7 @@ DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
 DEFAULT_DATASET = (
     PROJECT_ROOT
     / "synthetic"
-    / "experiment_set_1"
+    / "experiment_set_2"
     / "data"
 )
 DEFAULT_TARGET = DEFAULT_DATASET / "aggregation_results" / "overall_aggregation.csv"
@@ -111,12 +111,28 @@ def calibration_step(
     return loss.item()
 
 
+def save_loss_figure(losses: list[float], output_path: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    figure, axis = plt.subplots()
+    try:
+        axis.plot(range(1, len(losses) + 1), losses)
+        axis.set_xlabel("Epoch")
+        axis.set_ylabel("Loss")
+        axis.set_title("Calibration loss evolution")
+        axis.grid(True)
+        figure.savefig(output_path, bbox_inches="tight")
+    finally:
+        plt.close(figure)
+
+
 def calibrate_model(
     config_path: Path,
     target_path: Path,
     num_epochs: int,
     learning_rate: float,
-    num_calibrations: float
+    num_calibrations: float,
+    save_loss_figures: bool = False,
 ) -> torch.Tensor:
     config = read_config(str(config_path))
     metadata = config["simulation_metadata"]
@@ -131,8 +147,10 @@ def calibrate_model(
         target_data = target_data.to(runner.device)
         optimizer = optim.Adam(runner.parameters(), lr=learning_rate)
 
+        losses = []
         for epoch in range(num_epochs):
             loss = calibration_step(runner, optimizer, target_data)
+            losses.append(loss)
             print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {loss:.8f}")
 
         probabilities = torch.softmax(
@@ -159,6 +177,11 @@ def calibrate_model(
             )
         output_path = output_folder / Path(string)
         output_path.parent.mkdir(parents=True, exist_ok=True)
+        if save_loss_figures:
+            save_loss_figure(
+                losses,
+                output_folder / f"loss_evolution_run_{run}.png",
+            )
         pd.DataFrame(
             probabilities.numpy(),
             columns=[f"type_{type_id}" for type_id in type_ids],
@@ -177,6 +200,11 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=200)
     parser.add_argument("--learning-rate", type=float, default=0.01)
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument(
+        "--save-loss-figures",
+        action="store_true",
+        help="Save a loss evolution figure for each calibration run",
+    )
     args = parser.parse_args()
     target_path = args.target or (
         dataset_folder(args.config)
@@ -188,7 +216,8 @@ def main() -> None:
         target_path=target_path,
         num_epochs=args.epochs,
         learning_rate=args.learning_rate,
-        num_calibrations=args.runs
+        num_calibrations=args.runs,
+        save_loss_figures=args.save_loss_figures,
     )
 
 
