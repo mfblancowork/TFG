@@ -40,24 +40,44 @@ def dataset_folder(config_path: Path) -> Path:
 
 def travel_counts_to_dataframe(
     travel_counts: torch.Tensor,
+    type_ids: list[int] | None = None,
 ) -> pd.DataFrame:
     if travel_counts.ndim != 3:
         raise ValueError(
             "Expected travel counts shaped [types, origins, destinations]"
         )
 
-    _, num_origins, num_destinations = travel_counts.shape
+    num_types, num_origins, num_destinations = travel_counts.shape
+    if type_ids is not None and len(type_ids) != num_types:
+        raise ValueError(
+            f"Expected {num_types} travel type IDs, got {len(type_ids)}"
+        )
+    if type_ids is None:
+        route_index = pd.MultiIndex.from_product(
+            [range(num_origins), range(num_destinations)],
+            names=["Origin", "End"],
+        )
+        return pd.DataFrame(
+            {
+                "num_travels": (
+                    travel_counts.sum(dim=0).detach().cpu().reshape(-1).numpy()
+                )
+            },
+            index=route_index,
+        ).reset_index()
+
     route_index = pd.MultiIndex.from_product(
         [
+            type_ids,
             range(num_origins),
             range(num_destinations),
         ],
-        names=["Origin", "End"],
+        names=["Type", "Origin", "End"],
     )
     return pd.DataFrame(
         {
             "num_travels": (
-                travel_counts.sum(dim=0).detach().cpu().reshape(-1).numpy()
+                travel_counts.detach().cpu().reshape(-1).numpy()
             )
         },
         index=route_index,
@@ -74,6 +94,7 @@ def main() -> None:
     metadata = config["simulation_metadata"]
     num_episodes = metadata["num_episodes"]
     num_steps_per_episode = metadata["num_steps_per_episode"]
+    type_ids = config["state"]["environment"]["type_travel"]["value"]
 
     runner = Runner(config, Registry())
     runner.init()
@@ -92,6 +113,14 @@ def main() -> None:
         output_path = output_folder / f"all_travels_episode_{episode}.csv"
         travel_counts_to_dataframe(counts).to_csv(output_path, index=False)
         print(f"Saved episode counts to {output_path}")
+        typed_output_path = (
+            output_folder / f"all_travels_by_type_episode_{episode}.csv"
+        )
+        travel_counts_to_dataframe(counts, type_ids=type_ids).to_csv(
+            typed_output_path,
+            index=False,
+        )
+        print(f"Saved typed episode counts to {typed_output_path}")
 
     print(":: execution completed")
 

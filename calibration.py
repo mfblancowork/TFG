@@ -17,7 +17,7 @@ DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
 DEFAULT_DATASET = (
     PROJECT_ROOT
     / "synthetic"
-    / "experiment_set_2"
+    / "experiment_set_3"
     / "data"
 )
 DEFAULT_TARGET = DEFAULT_DATASET / "aggregation_results" / "overall_aggregation.csv"
@@ -41,19 +41,24 @@ def dataset_folder(config_path: Path) -> Path:
 def load_target_data(
     target_path: Path,
     num_stations: int,
+    type_ids: list[int] | None = None,
 ) -> torch.Tensor:
     route_columns = ["Origin", "End"]
     target_frame = pd.read_csv(target_path)
-    if not set(route_columns + ["num_travels"]).issubset(target_frame.columns):
+    by_travel_type = type_ids is not None
+    required_columns = route_columns + ["num_travels"]
+    if by_travel_type:
+        required_columns.append("Type")
+    if not set(required_columns).issubset(target_frame.columns):
         raise ValueError(f"Target CSV has an unexpected schema: {target_path}")
 
-    route_index = pd.MultiIndex.from_product(
-        [range(num_stations), range(num_stations)],
-        names=route_columns,
-    )
-    keyed_target = (
-        target_frame.groupby(route_columns)["num_travels"].sum()
-    )
+    index_columns = ["Type", *route_columns] if by_travel_type else route_columns
+    index_values = [type_ids, range(num_stations), range(num_stations)] if by_travel_type else [
+        range(num_stations),
+        range(num_stations),
+    ]
+    route_index = pd.MultiIndex.from_product(index_values, names=index_columns)
+    keyed_target = target_frame.groupby(index_columns)["num_travels"].sum()
     unexpected_routes = keyed_target.index.difference(route_index)
     if not unexpected_routes.empty:
         raise ValueError(
@@ -68,10 +73,17 @@ def load_target_data(
         raise ValueError("Target proportions must be finite and non-negative")
     if not torch.isclose(values.sum(), torch.tensor(1.0), atol=1e-5):
         raise ValueError("Target proportions must sum to one")
-    return values
+    return values.reshape(
+        (len(type_ids), num_stations, num_stations)
+        if by_travel_type
+        else (num_stations, num_stations)
+    )
 
 
-def run_simulation(runner: Runner) -> torch.Tensor:
+def run_simulation(
+    runner: Runner,
+    by_travel_type: bool = False,
+) -> torch.Tensor:
     learnable_parameters = runner.initializer.parameters_dict
     runner.reset_state()
     runner.initializer.parameters_dict = learnable_parameters
@@ -82,18 +94,23 @@ def run_simulation(runner: Runner) -> torch.Tensor:
     runner.step(num_steps)
 
     counts = runner.state["environment"]["travel_counts"]
-    combined_counts = counts.sum(dim=0)
-    return combined_counts.reshape(-1) / combined_counts.sum().clamp_min(1e-8)
+    if not by_travel_type:
+        counts = counts.sum(dim=0)
+    return counts / counts.sum().clamp_min(1e-8)
 
 
 def calibration_step(
     runner: Runner,
     optimizer: optim.Optimizer,
     target_data: torch.Tensor,
+    by_travel_type: bool = False,
 ) -> float:
     optimizer.zero_grad(set_to_none=True)
     target_data = target_data*100000.0
-    predictions = run_simulation(runner)*100000.0
+    predictions = run_simulation(
+        runner,
+        by_travel_type=by_travel_type,
+    ) * 100000.0
     if predictions.shape != target_data.shape:
         raise ValueError(
             f"Prediction shape {tuple(predictions.shape)} does not match "
@@ -133,12 +150,21 @@ def calibrate_model(
     learning_rate: float,
     num_calibrations: float,
     save_loss_figures: bool = False,
+    loss_matrix: str = "route",
 ) -> torch.Tensor:
     config = read_config(str(config_path))
     metadata = config["simulation_metadata"]
+    if loss_matrix not in {"route", "travel-type"}:
+        raise ValueError("loss_matrix must be 'route' or 'travel-type'")
+    type_ids = (
+        config["state"]["environment"]["type_travel"]["value"]
+        if loss_matrix == "travel-type"
+        else None
+    )
     target_data = load_target_data(
         target_path,
         num_stations=metadata["num_stations"],
+        type_ids=type_ids,
     )
     for run in range(num_calibrations):
 
@@ -149,7 +175,12 @@ def calibrate_model(
 
         losses = []
         for epoch in range(num_epochs):
-            loss = calibration_step(runner, optimizer, target_data)
+            loss = calibration_step(
+                runner,
+                optimizer,
+                target_data,
+                by_travel_type=loss_matrix == "travel-type",
+            )
             losses.append(loss)
             print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {loss:.8f}")
 
@@ -172,8 +203,8 @@ def calibrate_model(
             output_folder = (
                 PROJECT_ROOT
                 / "synthetic"
-                / "experiment_set_2"
-                / "experiment_1"
+                / "experiment_set_3"
+                / "experiment_2"
             )
         output_path = output_folder / Path(string)
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,6 +228,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("-c", "--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--target", type=Path)
+    parser.add_argument(
+        "--loss-matrix",
+        choices=("route", "travel-type"),
+        default="route",
+        help="Use the 10x10 route matrix or the 3x10x10 typed route matrix",
+    )
     parser.add_argument("--epochs", type=int, default=200)
     parser.add_argument("--learning-rate", type=float, default=0.01)
     parser.add_argument("--runs", type=int, default=5)
@@ -209,7 +246,11 @@ def main() -> None:
     target_path = args.target or (
         dataset_folder(args.config)
         / "aggregation_results"
-        / "overall_aggregation.csv"
+        / (
+            "overall_aggregation_by_type.csv"
+            if args.loss_matrix == "travel-type"
+            else "overall_aggregation.csv"
+        )
     )
     calibrate_model(
         config_path=args.config,
@@ -218,6 +259,7 @@ def main() -> None:
         learning_rate=args.learning_rate,
         num_calibrations=args.runs,
         save_loss_figures=args.save_loss_figures,
+        loss_matrix=args.loss_matrix,
     )
 
 
