@@ -1,0 +1,427 @@
+# config.yaml
+# configuration for the simple synthetic model.
+
+simulation_metadata:
+  device: 'cuda'
+  num_episodes: 20
+  num_steps_per_episode: 5000
+  num_substeps_per_step: 3
+  calibration: true
+
+  num_stations: 683
+  num_bikes: 8385
+  num_users: 15000
+  num_travels_per_step: 10000
+
+  stations_coords_file: 'real_case/data/processed/station-coords.csv'
+  stations_name_file: 'real_case/data/processed/station-name.csv'
+  age_probs_file: 'real_case/data/processed/age-probs.csv'
+  stations_bike_number_file: 'real_case/data/processed/station-bike-number.csv'
+  station_popularity_file: 'real_case/data/processed/station-popularity.csv'
+  travel_probs_file: 'real_case/data/processed/travel-probs-per-group.csv'
+  user_pref_file: 'real_case/data/processed/user-pref.csv'
+  user_work_file: 'real_case/data/processed/user-work.csv'
+  user_house_file: 'real_case/data/processed/user-house.csv'
+  user_start_file: 'real_case/data/processed/user-start.csv'
+
+state:
+  environment:
+    num_of_users:
+      name: 'Number of Users'
+      learnable: false
+      shape: [1]
+      dtype: 'int'
+      value: ${simulation_metadata.num_users}
+      initialization_function: null
+    num_of_stations:
+      name: 'Number of Stations'
+      learnable: false
+      shape: [1]
+      dtype: 'int'
+      value: ${simulation_metadata.num_stations}
+      initialization_function: null
+    age_groups:
+      name: 'Age Groups'
+      learnable: false
+      shape: [3]
+      dtype: 'int'
+      value:
+        - 0 # Young adult (student)
+        - 1 # Adult (worker)
+        - 2 # Elder (retiree)
+      initialization_function: null
+    type_travel:
+      name: 'Type of Travel'
+      learnable: false
+      shape: [3]
+      dtype: 'int'
+      value:
+        - 1 # Leisure ride (same start as end)
+        - 2 # Commute (from start to house or from start to work)
+        - 3 # Puntual destination (any start and end)
+      initialization_function: null
+    type_of_travel_logits:
+      name: 'Travel Type Logits per Age Group'
+      learnable: true
+      shape:
+        - 3
+        - 3
+      dtype: 'float'
+      initialization_function:
+        generator: 'random_probs'
+        arguments:
+            mu:
+              name: 'Mu for Normal'
+              learnable: false
+              shape:
+                - 1
+              value: 0
+              initialization_function: null
+            sigma:
+              name: 'Sigma for Normal'
+              learnable: false
+              shape:
+                - 1
+              value: 1
+              initialization_function: null
+    number_travels: 
+      name: 'Max Number of Travels per Time Step'
+      learnable: false
+      shape: [1]
+      dtype: 'int'
+      value: ${simulation_metadata.num_travels_per_step}
+      initialization_function: null
+    travel_counts:
+      name: 'Expected Travel Counts by Type and Route'
+      learnable: false
+      shape: 
+        - 3
+        - ${simulation_metadata.num_stations}
+        - ${simulation_metadata.num_stations}
+      dtype: 'float'
+      initialization_function:
+        generator: 'zeros'
+        arguments:
+          dtype:
+            name: 'Tensor dtype'
+            learnable: false
+            shape: null
+            value: 'float'
+            initialization_function: null
+    age_group_prob:
+      name: 'Learnable Age Group Probability Logits'
+      learnable: true
+      shape: [3]
+      dtype: 'float'
+      initialization_function:
+        generator: 'read_probability_logits_from_file'
+        arguments:
+          file_path:
+            name: 'Age Probability File'
+            learnable: false
+            shape: null
+            value: ${simulation_metadata.age_probs_file}
+            initialization_function: null
+
+  agents:
+    user:
+      number: ${simulation_metadata.num_users}
+      properties:
+        age_group:
+          name: 'Age Group'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+          dtype: 'int'
+          initialization_function:
+            generator: 'custom_discrete_sampling_from_file'
+            arguments:
+              file_path:
+                name: 'Age Probability File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.age_probs_file}
+                initialization_function: null
+        current_station:
+          name: 'Station Probability Distribution per User'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - ${simulation_metadata.num_stations}
+          dtype: 'float'
+          initialization_function: 
+            generator: 'station_probs_from_file'
+            arguments:
+              file_path:
+                name: 'User Starting Station File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.user_start_file}
+                initialization_function: null
+        house:
+          name: 'Station Near User House'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+          dtype: 'int'
+          initialization_function: 
+            # generator: 'random_int'
+            # arguments:
+            #   lower_limit:
+            #     name: 'Lower Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   upper_limit:
+            #     name: 'Upper Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: ${state.objects.station.number}
+            #     initialization_function: null
+            generator: 'read_from_file'
+            arguments:
+              file_path:
+                name: 'User House File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.user_house_file}
+                initialization_function: null
+        work:
+          name: 'Station Near User Work/Uni'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+          dtype: 'int'
+          initialization_function:
+            # generator: 'random_int'
+            # arguments:
+            #   lower_limit:
+            #     name: 'Lower Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   upper_limit:
+            #     name: 'Upper Bound'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: ${state.objects.station.number}
+            #     initialization_function: null
+            generator: 'read_from_file'
+            arguments:
+              file_path:
+                name: 'User Work File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.user_work_file}
+                initialization_function: null
+        station_preferences:
+          name: 'Preference Matrix of Stations per User'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - ${state.objects.station.number}
+          dtype: 'float'
+          initialization_function: 
+            # generator: 'random_probs'
+            # arguments:
+            #   mu:
+            #     name: 'Mu for Normal'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 0
+            #     initialization_function: null
+            #   sigma:
+            #     name: 'Sigma for Normal'
+            #     learnable: false
+            #     shape:
+            #       - 1
+            #     value: 1
+            #     initialization_function: null
+            generator: 'read_from_file'
+            arguments:
+              file_path:
+                name: 'User Preferences File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.user_pref_file}
+                initialization_function: null
+        last_commute:
+          name: 'Last Commute Station Probability per User'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - ${simulation_metadata.num_stations}
+          dtype: 'float'
+          initialization_function:
+            generator: 'station_zero_probs'
+            arguments: {}
+        travel_type_weights:
+          name: 'Expected Travel Weight per Type and User'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+            - 3
+          dtype: 'float'
+          initialization_function:
+            generator: 'zeros'
+            arguments:
+              dtype:
+                name: 'Tensor dtype'
+                learnable: false
+                shape: null
+                value: 'float'
+                initialization_function: null
+        travelling:
+          name: 'Agents Travelling This Time Step'
+          learnable: false
+          shape:
+            - ${state.agents.user.number}
+          dtype: 'float'
+          value: 0
+          initialization_function: null
+
+  objects:
+    station:
+      number: ${simulation_metadata.num_stations}
+      properties:
+        coordinates:
+          name: 'Position'
+          learnable: false
+          shape:
+            - ${state.objects.station.number}
+            - 2
+          dtype: 'float'
+          initialization_function:
+            generator: 'read_from_file'
+            arguments:
+              file_path:
+                name: 'Station Coordinates File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.stations_coords_file}
+                initialization_function: null
+        popularity:
+          name: 'Popularity of the Station'
+          learnable: false
+          shape:
+            - ${state.objects.station.number}
+            - 1
+          dtype: 'float'
+          initialization_function:
+            generator: 'read_from_file'
+            arguments:
+              file_path:
+                name: 'Station Popularity File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.station_popularity_file}
+                initialization_function: null
+        number_bikes:
+          name: 'Number of Bikes in Station'
+          learnable: false
+          shape:
+            - ${state.objects.station.number}
+          dtype: 'float'
+          initialization_function:
+            generator: 'read_float_from_file'
+            arguments:
+              file_path:
+                name: 'Station Bike Number File'
+                learnable: false
+                shape: null
+                value: ${simulation_metadata.stations_bike_number_file}
+                initialization_function: null
+
+  network: null
+
+substeps:
+  '0':
+    name: 'Sample users'
+    description: 'Choose the Users that are Renting a Bike'
+    active_agents:
+      - 'user'
+    observation:
+      user: null
+    policy:
+      user: null
+    transition:
+      sample_users:
+          generator: 'SampleUsers'
+          arguments: null
+          input_variables:
+            n_users: 'environment/num_of_users'
+            n_travels: 'environment/number_travels'
+            travelling: 'agents/user/travelling'
+          output_variables:
+            - travelling
+  '1':
+    name: 'Type of Travel'
+    description: 'Choosing the Type of Travel Each User is Going to Do'
+    active_agents:
+      - 'user'
+    observation:
+      user: null
+    policy:
+      user:
+        choose_type_travel:
+          generator: 'ChooseTypeTravel'
+          arguments: null
+          input_variables:
+            travelling: 'agents/user/travelling'
+            type_logits: 'environment/type_of_travel_logits'
+            age_group: 'agents/user/age_group'
+            age_group_prob: 'environment/age_group_prob'
+          output_variables:
+            - travel_type_weights
+    transition:
+      define_type:
+        generator: 'DefineType'
+        arguments: null
+        input_variables:
+          travelling: 'agents/user/travelling'
+          travel_type_weights: 'agents/user/travel_type_weights'
+        output_variables:
+          - travel_type_weights
+  '2':
+    name: 'Travel Step'
+    description: 'Rent a Bike and Travel'
+    active_agents:
+      - 'user'
+    observation:
+      user: null
+    policy:
+      user:
+        choose_target:
+          generator: 'ChooseTarget'
+          arguments: null
+          input_variables:
+            type_weights: 'agents/user/travel_type_weights'
+            station_probs: 'agents/user/current_station'
+            previous_commute_probs: 'agents/user/last_commute'
+            station_prefs: 'agents/user/station_preferences'
+            house: 'agents/user/house'
+            work: 'agents/user/work'
+            station_pop: 'objects/station/popularity'
+          output_variables:
+            - candidate_flows
+    transition:
+      travel:
+        generator: 'Travel'
+        arguments: null
+        input_variables:
+          station_probs: 'agents/user/current_station'
+          bikes: 'objects/station/number_bikes'
+          previous_commute_probs: 'agents/user/last_commute'
+          travel_counts: 'environment/travel_counts'
+        output_variables:
+          - station_probs
+          - bikes
+          - previous_commute_probs
+          - travel_counts
