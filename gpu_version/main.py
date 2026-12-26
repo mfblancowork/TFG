@@ -9,14 +9,14 @@ from agent_torch.core import Registry
 from agent_torch.core.helpers import read_config
 
 from device import require_cuda
-from gpu_runner import GpuRunner
+from memory_runner import GpuRunner
 import init_functions  # Register initialization helpers.
 import substeps  # Register AgentTorch substeps.
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
-DEFAULT_DATASET = PROJECT_ROOT / "gpu_version" / "data"
+DEFAULT_DATASET = PROJECT_ROOT / "real_case" / "data" / "processed"
 
 
 def dataset_folder(config_path: Path) -> Path:
@@ -105,7 +105,8 @@ def main() -> None:
     print(":: preparing simulation...")
     for episode in trange(num_episodes, desc=f":: running simulation"):
         runner.reset()
-        runner.step(num_steps_per_episode)
+        with torch.no_grad():
+            runner.step(num_steps_per_episode)
 
         counts = runner.state["environment"]["travel_counts"]
         output_path = output_folder / f"all_travels_episode_{episode}.csv"

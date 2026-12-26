@@ -42,7 +42,7 @@ def _travel_outputs(
     popularity,
     bikes,
     travel_counts,
-    chunk_size=2048,
+    chunk_size=256,
 ):
     num_users, num_stations = station_probs.shape
     dtype = type_weights.dtype
