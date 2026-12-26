@@ -112,17 +112,47 @@ def read_float_from_file(shape, params):
 
 @Registry.register_helper("read_log_probs_from_file", "initialization")
 def read_log_probs_from_file(shape, params):
+    """Normalize vectors for sampling and convert matrix rows to log probabilities."""
     probabilities = read_float_from_file(shape, params)
-    if probabilities.ndim != 2 or not torch.isfinite(probabilities).all():
-        raise ValueError("Travel type probabilities must be a finite matrix")
+    if probabilities.ndim not in (1, 2) or not torch.isfinite(probabilities).all():
+        raise ValueError("Probabilities must be a finite vector or matrix")
     if (probabilities < 0).any():
-        raise ValueError("Travel type probabilities cannot be negative")
+        raise ValueError("Probabilities cannot be negative")
+
+    if probabilities.ndim == 1:
+        total = probabilities.sum()
+        if total <= 0:
+            raise ValueError("Probability vector must have positive mass")
+        return probabilities / total
 
     row_sums = probabilities.sum(dim=-1, keepdim=True)
     if (row_sums <= 0).any():
-        raise ValueError("Each travel type probability row must have positive mass")
+        raise ValueError("Each probability row must have positive mass")
     probabilities = probabilities / row_sums
     return probabilities.clamp_min(1e-8).log()
+
+
+@Registry.register_helper("read_probability_logits_from_file", "initialization")
+def read_probability_logits_from_file(shape, params):
+    probabilities = read_log_probs_from_file(shape, params)
+    if probabilities.ndim != 1:
+        raise ValueError("Probability logits must be initialized from a vector")
+    return probabilities.clamp_min(1e-8).log()
+
+
+@Registry.register_helper("custom_discrete_sampling_from_file", "initialization")
+def custom_discrete_sampling_from_file(shape, params):
+    probabilities = read_log_probs_from_file(None, params)
+    if probabilities.ndim != 1:
+        raise ValueError("Sampling probabilities must be a vector")
+
+    output_shape = (shape,) if isinstance(shape, int) else tuple(shape)
+    samples = torch.multinomial(
+        probabilities,
+        num_samples=math.prod(output_shape),
+        replacement=True,
+    )
+    return samples.reshape(output_shape)
 
 
 @Registry.register_helper("station_probs_from_file", "initialization")

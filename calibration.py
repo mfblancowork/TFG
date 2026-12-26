@@ -5,8 +5,10 @@ import pandas as pd
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
-from agent_torch.core import Registry, Runner
+from agent_torch.core import Registry
 from agent_torch.core.helpers import read_config
+
+from memory_runner import MemoryRunner
 
 import init_functions  # Register initialization helpers.
 import substeps  # Register AgentTorch substeps.
@@ -16,11 +18,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
 DEFAULT_DATASET = (
     PROJECT_ROOT
-    / "synthetic"
-    / "experiment_set_3"
+    / "real_case"
     / "data"
+    / "processed"
 )
-DEFAULT_TARGET = DEFAULT_DATASET / "aggregation_results" / "overall_aggregation.csv"
+DEFAULT_TARGET = DEFAULT_DATASET / "overall_aggregation_2022.csv"
 
 
 def dataset_folder(config_path: Path) -> Path:
@@ -81,7 +83,7 @@ def load_target_data(
 
 
 def run_simulation(
-    runner: Runner,
+    runner: MemoryRunner,
     by_travel_type: bool = False,
 ) -> torch.Tensor:
     learnable_parameters = runner.initializer.parameters_dict
@@ -100,7 +102,7 @@ def run_simulation(
 
 
 def calibration_step(
-    runner: Runner,
+    runner: MemoryRunner,
     optimizer: optim.Optimizer,
     target_data: torch.Tensor,
     by_travel_type: bool = False,
@@ -168,7 +170,7 @@ def calibrate_model(
     )
     for run in range(num_calibrations):
 
-        runner = Runner(config, Registry())
+        runner = MemoryRunner(config, Registry())
         runner.init()
         target_data = target_data.to(runner.device)
         optimizer = optim.Adam(runner.parameters(), lr=learning_rate)
@@ -190,6 +192,12 @@ def calibrate_model(
             ].detach(),
             dim=-1,
         ).cpu()
+        age_group_probabilities = torch.softmax(
+            runner.initializer.parameters_dict[
+                "environment_age_group_prob"
+            ].detach(),
+            dim=-1,
+        ).cpu()
 
         type_ids = config["state"]["environment"]["type_travel"]["value"]
         string = "calibrated_travel_type_probabilities" + str(run) + ".csv"
@@ -202,9 +210,9 @@ def calibrate_model(
         else:
             output_folder = (
                 PROJECT_ROOT
-                / "synthetic"
-                / "experiment_set_3"
-                / "experiment_2"
+                / "real_case"
+                / "experiment_set_1"
+                / "experiment_1"
             )
         output_path = output_folder / Path(string)
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -217,9 +225,22 @@ def calibrate_model(
             probabilities.numpy(),
             columns=[f"type_{type_id}" for type_id in type_ids],
         ).to_csv(output_path, index=False)
+        age_group_output_path = (
+            output_folder / f"calibrated_age_group_probabilities{run}.csv"
+        )
+        pd.DataFrame(
+            {
+                "age_group": config["state"]["environment"]["age_groups"][
+                    "value"
+                ],
+                "probability": age_group_probabilities.numpy(),
+            }
+        ).to_csv(age_group_output_path, index=False)
 
         print("Calibrated type probabilities:")
         print(probabilities)
+        print("Calibrated age group probabilities:")
+        print(age_group_probabilities)
 
     return probabilities
 

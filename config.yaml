@@ -120,6 +120,20 @@ state:
             value: 'float'
             initialization_function: null
 
+    age_group_prob:
+      name: 'Learnable Age Group Probability Logits'
+      learnable: false
+      shape: [3]
+      dtype: 'float'
+      initialization_function:
+        generator: 'read_probability_logits_from_file'
+        arguments:
+          file_path:
+            name: 'Age Probability File'
+            learnable: false
+            shape: null
+            value: ${simulation_metadata.age_probs_file}
+            initialization_function: null
   agents:
     user:
       number: ${simulation_metadata.num_users}
@@ -442,6 +456,7 @@ substeps:
             travelling: 'agents/user/travelling'
             type_logits: 'environment/type_of_travel_logits'
             age_group: 'agents/user/age_group'
+            age_group_prob: 'environment/age_group_prob'
           output_variables:
             - travel_type_weights
     transition:
@@ -467,12 +482,6 @@ substeps:
           arguments: null
           input_variables:
             type_weights: 'agents/user/travel_type_weights'
-            station_probs: 'agents/user/current_station'
-            previous_commute_probs: 'agents/user/last_commute'
-            station_prefs: 'agents/user/station_preferences'
-            house: 'agents/user/house'
-            work: 'agents/user/work'
-            station_pop: 'objects/station/popularity'
           output_variables:
             - candidate_flows
     transition:

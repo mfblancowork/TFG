@@ -5,7 +5,9 @@ import pandas as pd
 import torch
 from tqdm import trange
 
-from agent_torch.core import Registry, Runner
+from memory_runner import MemoryRunner
+
+from agent_torch.core import Registry
 from agent_torch.core.helpers import read_config
 
 import init_functions  # Register initialization helpers.
@@ -16,8 +18,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
 OUTPUT_FOLDER = (
     PROJECT_ROOT
-    / "synthetic"
-    / "experiment_set_2"
+    / "real_case"
+    / "experiment_set_1"
     / "data"
     / "simulated_results"
 )
@@ -28,14 +30,14 @@ def dataset_folder(config_path: Path) -> Path:
     try:
         relative = resolved.relative_to(PROJECT_ROOT)
     except ValueError:
-        return PROJECT_ROOT / "synthetic" / "experiment_set_1" / "data"
+        return PROJECT_ROOT / "real_case" / "data"
     if (
         len(relative.parts) >= 2
         and relative.parts[0] in {"synthetic", "real_case"}
         and relative.parts[1].startswith("experiment_set_")
     ):
         return PROJECT_ROOT / relative.parts[0] / relative.parts[1] / "data"
-    return PROJECT_ROOT / "synthetic" / "experiment_set_1" / "data"
+    return PROJECT_ROOT / "real_case" / "data"
 
 
 def travel_counts_to_dataframe(
@@ -96,18 +98,19 @@ def main() -> None:
     num_steps_per_episode = metadata["num_steps_per_episode"]
     type_ids = config["state"]["environment"]["type_travel"]["value"]
 
-    runner = Runner(config, Registry())
+    runner = MemoryRunner(config, Registry())
     runner.init()
     output_folder.mkdir(parents=True, exist_ok=True)
 
     print(":: preparing simulation...")
     for episode in range(num_episodes):
         runner.reset()
-        for _ in trange(
-            num_steps_per_episode,
-            desc=f":: running simulation {episode}",
-        ):
-            runner.step(1)
+        with torch.no_grad():   
+            for _ in trange(
+                num_steps_per_episode,
+                desc=f":: running simulation {episode}",
+            ):
+                runner.step(1)
 
         counts = runner.state["environment"]["travel_counts"]
         output_path = output_folder / f"all_travels_episode_{episode}.csv"
