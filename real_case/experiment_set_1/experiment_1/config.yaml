@@ -2,16 +2,16 @@
 # configuration for the simple synthetic model.
 
 simulation_metadata:
-  device: 'cuda'
+  device: 'cpu'
   num_episodes: 20
-  num_steps_per_episode: 5000
+  num_steps_per_episode: 200
   num_substeps_per_step: 3
   calibration: true
 
   num_stations: 683
   num_bikes: 8385
-  num_users: 15000
-  num_travels_per_step: 10000
+  num_users: 5000
+  num_travels_per_step: 1000
 
   stations_coords_file: 'real_case/data/processed/station-coords.csv'
   stations_name_file: 'real_case/data/processed/station-name.csv'
@@ -244,7 +244,7 @@ state:
             #       - 1
             #     value: 1
             #     initialization_function: null
-            generator: 'read_from_file'
+            generator: 'read_float_from_file'
             arguments:
               file_path:
                 name: 'User Preferences File'
@@ -403,12 +403,6 @@ substeps:
           arguments: null
           input_variables:
             type_weights: 'agents/user/travel_type_weights'
-            station_probs: 'agents/user/current_station'
-            previous_commute_probs: 'agents/user/last_commute'
-            station_prefs: 'agents/user/station_preferences'
-            house: 'agents/user/house'
-            work: 'agents/user/work'
-            station_pop: 'objects/station/popularity'
           output_variables:
             - candidate_flows
     transition:

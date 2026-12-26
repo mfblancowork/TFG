@@ -1,7 +1,7 @@
-For this first experiment, the loss is computed using a 3x10x10 matrix of the counts of travels per type and per origin and destination.
+For this first experiment, the loss is computed using a 10x10 matrix of the counts of travels per type and per origin and destination.
 
-The target data is contained in aggregation_results, and comes from aggregating the different simulation runs in simulated results. Every run had the same parameters.
+The target data is contained in overall_aggregation_2022, and comes from aggregating all the registered trips longer than 3 minutes (to avoid false trips) from every month in 2022.
 
 A learning rate of 0.1 was used.
 
-The only learned parameter is type_of_travel_logits, that is initiated randomly, while every other parameter is frozen and consistent along every run.
+The learned parameters type_of_travel_logits and age_group_prob, that are initiated randomly, while every other parameter is frozen and consistent along every run.
