@@ -1,0 +1,101 @@
+\chapter{Introducción}
+\label{ch:intro}
+
+\section{Trasfondo y motivación}
+\label{sec:background}
+
+A medida que el mundo progresa, la mayor parte de sistemas que lo conforman se vuelven más complejos y opacos, complicando su análisis y estudio. Factores como la globalización, con la introducción de nuevas formas de comunicación, la evolución tecnológica de las sociedades, o el cambio en la forma de vida general, influyen de manera notable en las dinámicas generales de la sociedad. El estudio de estos eventos resulta muy interesante, especialmente en dominios epidemiológicos, económicos, o sociales, entre otros.
+
+Este tipo de fenómenos habitualmente presenta comportamientos emergentes, es decir, que la dinámica global compleja está formada por la interacción de múltiples comportamientos simples, en ocasiones definidos por una serie de reglas sencillas. Esta naturaleza impulsó la creación de los denominados Modelos Basados en Agentes (Agent Based Models o ABMs) \cite{epstein1996}.
+
+\section{Modelos Basados en Agentes (ABMs)}
+\label{sec:abms}
+En este tipo de modelos, un conjunto de Agentes con comportamientos predefinidos se introducen en un Entorno concreto y se dejan interactuar tanto con el propio entorno como entre sí. Tras una serie de iteraciones, se observan los resultados. Este paradigma de simulación es utilizado hoy en día para diversas aplicaciones, como el análisis de transporte urbano \cite{bastarianto2023}. Permite observar dinámicas complejas y previamente desconocidas mediante la definición de reglas sencillas.
+
+Sin embargo, estas reglas han de decidirse previamente a la simulación. Este hecho hace que deban basarse en conocimiento experto previo del dominio, estimaciones aproximadas, generalizaciones crudas de comportamientos, o incluso simples suposiciones. Por tanto, a la hora de establecer las reglas de un modelo basado en agentes se está introduciendo un cierto sesgo basado en la definición de las mismas por la que se haya optado.
+
+Tómese como ejemplo una modelización de la colaboración entre individuos de una sociedad. Dado que el resultado haya sido un nivel elevado de colaboración, esto puede haberse obtenido por una combinación de factores como:
+\begin{itemize}
+    \item Voluntad de cada agente a colaborar
+    \item Influencia de los vecinos de un agente sobre el mismo
+    \item Sensibilidad a las interacciones anteriores
+    \item Cambio de comportamiento en base a resultados globales
+\end{itemize}
+La definición concreta de estas reglas puede variar completamente su influencia sobre la dinámica global.
+
+A su vez, hay situaciones en las que el resultado general, o al menos cierta parte del mismo, es conocido. En estos casos el objetivo consiste en encontrar qué comportamientos individuales han dado lugar a esa dinámica colectiva. Este objetivo se conoce como el problema de modelización inversa.
+La relación entre ambos se puede observar aquí: 
+\begin{displaymath}
+    \underbrace{\theta \longrightarrow Y}_{\text{Problema directo}}
+    \qquad
+    \underbrace{Y \longrightarrow \hat{\theta}}_{\text{Problema inverso}}
+\end{displaymath}
+Donde \(\theta\) representa el comportamiento individual e Y representa los resultados globales observables.
+
+Este problema inverso es de interés, ya que en la mayor parte de los casos, es posible acceder a datos agregados que representen la dinámica general que se intenta analizar, especialmente desde la corriente de recopilación masiva de datos por parte de organismos públicos y empresas. Sin embargo, es mucho menos habitual disponer de la definición concreta de las reglas que definen el comportamiento individual.
+
+\section{Limitaciones de la calibración tradicional de ABMs}
+\label{sec:limitations}
+
+Tradicionalmente, el problema de la calibración del comportamiento del ABM se ha intentado resolver de varias maneras, todas ellas con sus claras limitaciones. 
+
+La más simple de todas es configuración manual de los parámetros, que conlleva gran cantidad de iteraciones del modelo, prueba y error, y es poco robusta. 
+
+El siguiente paso es la utilización de los denominados Grid Search y Random Search, métodos que consisten en la definición de un espacio de parámetros, y la iteración del modelo sobre el mismo hasta obtener aquellos que den el valor óptimo. Los principales problemas de este método son la explosión combinatoria al aumentar el número de parámetros, la necesidad de prefijar el espacio de búsqueda, y el elevado coste computacional y temporal de tener que iterar una gran cantidad de veces. 
+
+Otra posible estrategia es la utilización de algoritmos evolutivos y genéticos. Siguen un enfoque inspirado en la evolución natural, creando conjuntos de parámetros, y manteniendo y mutando aquellos que obtengan mejores resultados. Al igual que con métodos anteriores, requiere un gran coste computacional, ya que se realizan muchas iteraciones y cada una de ellas implica probar varios parámetros distintos.
+
+Para solucionar esto, se han utilizado métodos como la optimización bayesiana. Consiste en estimar la función objetivo para evitar tener que iterar sobre el modelo tantas veces. En vez de eso, estima la función de pérdida para las diferentes configuraciones de parámetros. Su principal limitación es que la aproximación de la función objetivo puede no ser precisa, sobre todo en espacios de alta dimensionalidad.
+
+Finalmente, otro método utilizado es la computación bayesiana aproximada (ABC). A diferencia de los anteriores, no busca qué parámetros obtienen los mejores resultados, si no que obtiene una distribución de parámetros que se corresponda con los resultados globales obtenidos. Sus principales inconvenientes son que se vuelve muy ineficiente al tener grandes cantidades de parámetros, y que en espacios multidimensionales la elección de distancias sobre las distribuciones puede ser compleja, dando lugar a resultados ambiguos o poco precisos.
+
+\section{Computación diferencial}
+\label{sec:diff_computation}
+
+Dadas las propuestas anteriores, junto con sus inconvenientes, se plantea como posibilidad utilizar el gradiente de la función objetivo Y como guía de optimización de los parámetros \(\theta\).
+
+\begin{displaymath}
+    \frac{\partial Y}{\partial \theta}
+\end{displaymath}
+
+Y a partir de la siguiente función de pérdida, se obtiene el siguiente gradiente:
+
+\begin{displaymath}
+    \mathcal{L}\left(Y_{\text{observado}},\hat{Y_{\theta}}\right)
+    \longrightarrow
+    \frac{\partial \mathcal{L}}{\partial \theta}
+\end{displaymath}
+
+La introducción de este paradigma de optimización a la computación consiste en representar la función paramétrica como un grafo computacional de operaciones diferenciables básicas. Luego el gradiente anterior se propaga a través del grafo, obteniendo la dirección en la que se debe modificar cada parámetro para minimizar la función de pérdida.
+
+La combinación de esta estrategia con los modelos basados en agentes da lugar a los ABMs diferenciables. Esta metodología permite crear comportamientos de agentes paramétricos.
+
+\section{Objetivos del trabajo}
+\label{sec:objectives}
+
+Una vez visto el contexto, se puede especificar el objetivo de este trabajo. Este proyecto investiga el uso de modelos basados en agentes diferenciables para estimar el comportamiento individual a partir de datos globales agregados. De manera más concreta, estudia la obtención de comportamientos paramétricos que emulen los resultados generales mediante la propagación del gradiente a través de la simulación.
+
+La principal pregunta a responder es: ¿Hasta qué punto es factible obtener los comportamientos a escala micro concretos que han causado las dinámicas a escala macro?
+
+No es una pregunta trivial, ya que presenta los siguientes desafíos:
+\begin{itemize}
+    \item \textbf{Definición del entorno de simulación de manera diferenciable.} Gran cantidad de modelos basados en agentes dependen de árboles condicionales, funciones estocásticas, y otros elementos no diferenciables.
+    \item \textbf{Estimación de los parámetros de comportamiento.} Una vez definido el modelo, se ha de poder propagar el gradiente y obtener una estimación estable.
+    \item \textbf{Identificabilidad de los parámetros.} Gran cantidad de parámetros distintos pueden dar lugar a los mismos datos agregados, por lo que la estimación obtenida no tiene por qué corresponderse a el comportamiento esperado.
+\end{itemize} 
+
+Por tanto, este proyecto primero va a analizar estas limitaciones sobre un caso sencillo sintético del que se conozcan los parámetros inicialmente, y tras obtener las conclusiones de este, se va a experimentar con datos reales, para mostrar una posible aplicación de este método al mundo real.
+
+Las aportaciones esperadas del trabajo son: modelización diferenciable de un entorno de movilidad sencillo basado en alquiler de bicicletas, estudio de la efectividad de la estimación paramétrica de comportamiento en función de datos agregados, análisis de limitaciones y posibles soluciones o líneas de investigación.
+
+\section{Estructura del documento}
+\label{sec:structure}
+
+El resto del documento sigue la siguiente organización:
+\begin{itemize}
+    \item \textbf{Estado del arte:} una revisión de la literatura relevante, cubriendo las bases de la modelización basada en agentes, la computación diferenciable, y los avances actuales en ABMs diferenciables.
+    \item \textbf{Definición del modelo:} descripción y justificación del diseño del modelo basado en agentes diferenciables desarrollado.
+    \item \textbf{Experimentos y resultados:} análisis de los resultados obtenidos en la experimentación, y discusión de posibles cambios.
+    \item \textbf{Conclusiones y trabajo futuro:} resumen final y indicación de posibles líneas de investigación a partir de este trabajo.
+    \item \textbf{Análisis de impacto:} evaluación del impacto de este trabajo a diferentes escalas y su alineación con los Objetivos de Desarrollo Sostenible.
+\end{itemize}

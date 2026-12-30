@@ -1,0 +1,451 @@
+\chapter{Estado del arte}
+\label{ch:SotA}
+
+Una vez introducido el objetivo general de este trabajo, es relevante hacer una revisión de toda la investigación ya realizada en este campo. Como se ha mencionado en la sección anterior, el desarrollo de los DABMs surge de dos pilares fundacionales distintos: la modelización basada en agentes, y la computación diferenciable. Por tanto, resulta interesante analizar el desarrollo académico de estas dos ramas antes de introducir los trabajos más recientes en el campo de los modelos basados en agentes diferenciables.
+
+\section{Modelización basada en agentes (ABMs)}
+\label{sec:SotA_ABMs}
+
+\subsection{Bases y principios de modelización}
+\label{subsec:SotA_ABMs_bases}
+
+Los ABMs definen un sistema como el conjunto de interacciones de múltiples entidades simples (agentes) en un entorno en base a unas determinadas reglas. En vez de intentar modelizar la dinámica global del sistema, se intenta que la composición de los comportamientos simples de los agentes den lugar a la evolución general del modelo \cite{epstein1996}. A diferencia de modelos basados en ecuaciones, los ABMs representan explícitamente a las entidades responsables de la toma de decisiones, permitiendo modelizar la heterogeneidad individual y las interacciones locales sin asumir que el comportamiento global puede describirse únicamente mediante variables agregadas \cite{railsback2019}.
+
+Este tipo de modelización resulta especialmente útil en aquellos casos que requieran tomas de decisiones dependientes de características locales, que contengan múltiples entidades distintas, que se vean favorecidas del estudio del cambio de parámetros individuales en el comportamiento global. Algunos de los dominios que cumplen estas condiciones son el ecológico, el análisis de flujos, y el dominio mercantil o económico, entre otros \cite{bonabeau2002}.
+
+La estructura general de un modelo basado en agentes ya ha sido explicada en la introducción de manera superficial, por lo que este apartado se va a centrar en aportar una base matemática al modelo.
+
+Como ya se ha mencionado, un sistema basado en agentes está compuesto por los siguientes elementos \textit{(a)} Agentes, que son las entidades simples que conforman el modelo y actúan sobre él; \textit{(b)} Estados de los agentes, que son las variables que describen la situación y características de cada agente en cada momento; \textit{(c)} Reglas de comportamiento, que son los mecanismos que definen las interacciones de los agentes entre sí y con el entorno; \textit{(d)} Entorno, que es espacio o sistema en el que actúan los agentes, y puede contener objetos con los que interactuar; \textit{(e)} Interacciones, que son las relaciones entre los agentes y su entorno y entre los propios agentes; \textit{(f)} Estado global, que son las variables que definen la situación general del entorno.
+
+Por ejemplo, en el caso de estudio del alquiler de bicicletas, los agentes serían los usuarios del sistema, cuyo estado viene definido por sus características; las reglas de comportamiento son la probabilidad de cada individuo de alquilar una bicicleta, su estación objetivo, y su tendencia a ser influenciados por otros agentes; el entorno estaría compuestos por las diferentes estaciones en las que se pueden alquilar o dejar las bicicletas, y las propias bicicletas serían objetos con los que podrían interactuar los agentes; las interacciones serían alquilar una bicicleta y llevarla a una determinada estación; y por último, el estado global sería la posición de todas las bicicletas y los ingresos por el alquiler de las mismas.
+
+Estos modelos se estudian en función del tiempo, observando la evolución del estado de los agentes y del estado del entorno a lo largo del desarrollo del sistema. Pongamos que en un modelo se tienen \(N\) agentes. El estado de un agente \(i\) en el paso \(t\) se representa de la siguiente manera:
+\begin{displaymath}
+    s_i^t \in \mathcal{S}
+\end{displaymath}
+Donde \(\mathcal{S}\) es el espacio de estados del agente.
+
+El comportamiento del agente se define por la siguiente transición:
+\begin{displaymath}
+s_i^{t+1}=f_\theta(s_i^t,e_i^t,n_i^t)
+\end{displaymath}
+donde:
+\begin{itemize}
+    \item \(s_i^t\) es el estado del agente \(i\) en el paso \(t\).
+    \item \(e_i^t\) representa la información del entorno.
+    \item \(n_i^t\) representa información de los agentes cercanos.
+    \item \(\theta\) representa los parámetros de comportamiento.
+    \item \(f_\theta\) define las reglas de comportamiento del agente.
+\end{itemize}
+
+Por tanto, el estado del sistema completo se puede representar de la siguiente forma:
+\begin{displaymath}
+    S^t = \{s_1^t,s_2^t,\ldots,s_N^t\}
+\end{displaymath}
+Se puede observar que el sistema evoluciona al ir avanzando el tiempo, y con ello irse modificando los estados de los agentes (y los estados de los objetos, en caso de que los haya).
+
+Cabe destacar que la transición de un estado a otro puede no ser independiente para cada individuo. Volviendo al ejemplo del alquiler de bicicletas, la decisión de un agente de alquilar una puede estar condicionada por que otros agentes hayan alquilado previamente todas las bicicletas presentes en esa estación concreta.
+
+Como se puede observar, la definición de un ABM es en mayor mediad ad-hoc. Debido a la necesidad científica de poder reproducir, comparar, y analizar los trabajos que utilizan esta metodología, han surgido movimientos que buscan la estandarización de la definición de los modelos basados en agentes. Uno de estos estándares es ODD \cite{grimm2006, grimm2010}, que se basa en tres pasos: resumen, conceptos de diseño, y detalles \textit{(overview, design concepts, and details)}. Una explicación más detallada del estándar se puede encontrar en la referencia señalada.
+
+\subsection{Comportamiento emergente}
+\label{subsec:SotA_ABMs_emergent}
+
+Una de las principales ventajas de los modelos basados en agentes es su naturaleza emergente, que permite que en vez de plantearse cómo definir un sistema, se pueda plantear cómo hacerlo "crecer" o desarrollarlo de cero \cite{epstein1996}. Esto se debe a que el resultado de la interacción de múltiples agentes entre sí y con el entorno da lugar a relaciones complejas y no lineales que permiten estudiar sistemas complejos a partir de hipótesis sobre los mecanismos individuales que los componen, incluso cuando su comportamiento global resulta difícil de describir mediante formulaciones analíticas directas.
+
+Se ha demostrado que en casos como el de la segregación, reglas simples de comportamiento acaban causando dinámicas generales complejas \cite{schelling1971}. Sin embargo, esta relación puede ser compleja y difícil de analizar. Algunos de los motivos que complican esta análisis son la interrelación y dependencia de las decisiones de todos los agentes; los mecanismos de evaluación de las reglas de decisión en base a los resultados parciales; las relaciones no lineares entre los cambios de comportamiento y los resultados globales; o la dependencia en la serie de estados, no solo en el estado inicial y los parámetros de comportamiento.
+
+Matemáticamente, esta relación se puede representar de la siguiente forma:
+\begin{displaymath}
+    Y = F(\theta,X_0)
+\end{displaymath}
+Donde \(Y\) representa las observaciones a nivel macro, \(F\) representa el conjunto de simulación, \(\theta\) representa los parámetros de comportamiento individuales, y \(X_0\) representa las condiciones iniciales.
+
+El principal desafío que presenta esta modelización es que múltiples conjuntos de parámetros de comportamiento y condiciones iniciales pueden dar lugar a las mismas observaciones a nivel macro. Por tanto, como se mencionó en la introducción, la principal motivación de este trabajo es analizar la problemática que surge al intentar obtener aquellos parámetros de comportamiento que forman un sistema, problema que no es análogo a encontrar unos parámetros que reproduzcan las observaciones agregadas originales.
+
+\subsection{Parametrización y estocasticidad}
+\label{subsec:SotA_ABMs_estocasticidad}
+
+Una vez visto cómo se generan nuevos comportamientos globales a partir de las reglas de decisión individuales, resulta interesante analizar cómo se definen dichas reglas.
+
+De manera general estas reglas determinan cómo un agente responde a su propio estado, el estado global, y las interacciones con otros agentes y objetos. Por ejemplo, en el caso de ejemplo del alquiler de bicicletas, estas reglas podrían determinar si el agente alquila uno de los vehículos en base a su distancia a la estación más cercana, el número de bicicletas disponibles, la hora del día, su edad y condición, sus preferencias de viaje, o su destino, entre otros posibles factores.
+
+Estas reglas se puede parametrizar con el siguiente vector:
+\begin{displaymath}
+    \theta = [\theta_1,\theta_2,\ldots,\theta_p]
+\end{displaymath}
+donde cada parámetro controla uno de los factores previamente mencionados.
+
+Estos parámetros pueden ser de diferente tipo:
+\begin{itemize}
+    \item \textbf{Globales:} si son compartidos por todos los agentes.
+    \item \textbf{Específicos:} si cada agente tiene un valor distinto.
+    \item \textbf{Temporales:} si evolucionan a medida que avanzan los pasos de la simulación.
+\end{itemize}
+
+Hasta ahora se han modelizado todo de manera determinista. Sin embargo, la mayor parte de sistemas que se pueden querer representar tienen algún nivel de estocasticidad en ellos, ya sea por existir cierto grado de variabilidad en las reglas de decisión, o en las interacciones entre agentes, por ejemplo.
+
+Esta estocasticidad se representa de la siguiente forma a la hora de formalizar las transiciones entre estados de un agente:
+\begin{displaymath}
+    s_i^{t+1} = f_\theta(s_i^t,e_i^t,n_i^t,\epsilon_i^t)
+\end{displaymath}
+donde \(\epsilon_i^t\) representa una variable aleatoria influenciando a la transición.
+
+Hay múltiples posibles fuentes de estocasticidad en ABM. Puede existir aleatoriedad en la inicialización del modelo, en las decisiones de los agentes, en las interacciones entre agentes, en la definición y evolución del entorno, y en la ejecución de las transiciones de los agente (como por ejemplo el orden en el que se actualizan los agentes).
+
+Este tipo de efectos puede modificar e influir en las observaciones globales obtenidas aunque no se modifiquen los parámetros de comportamiento.
+
+La definición de las reglas, su parametrización, y la presencia de estocasticidad en las mismas es un factor clave a la hora de analizar la diferenciabilidad de un ABM. Reglas discretas y funciones de probabilidad presentan problemas importantes a la hora de intentar obtener el gradiente de una simulación \cite{quera-bofarull2023}, dando lugar a los desarrollos, aproximaciones y avances que se verán en el apartado 2.4.
+
+La modelización basada en agentes proporciona un acercamiento ascendente a la representación de sistemas complejos, centrándose en la definición de los elementos que conforman el sistema en vez de en las dinámicas globales. De esta forma, nuevos comportamientos pueden emerger. Se ha comprobado que la relación entre la definición de estos elementos individuales y los comportamientos globales observables no es uno a uno, lo que presenta un gran desafío. Finalmente, se ha visto que diferentes formas de parametrizar las reglas de decisión, y la naturaleza estocástica de muchos comportamientos, complican la obtención automática de los parámetros. Por tanto, el siguiente apartado se centra en las técnicas tradicionales existentes para la obtención de los mismos en ABMs.
+
+\section{Estimación de parámetros en ABMs}
+\label{sec:SotA_estimacion}
+
+El proceso de la estimación de los parámetros de un modelo basado en agentes puede entenderse como el problema inverso a la simulación tradicional. En vez de obtener cuáles son los resultados observados al establecer ciertos parámetros, se intenta obtener qué parámetros han sido los que han generado unas ciertas observaciones \cite{lenti2026}. Como se ha establecido en la sección anterior sin embargo, las simulaciones generadas por ABMs presentan un alto grado de estocasticidad. Dicho problema se puede formalizar de la siguiente manera:
+\begin{displaymath}
+    \hat{\theta} =
+    \arg\min_{\theta \in \Theta}
+    \mathcal{L}(Y_{\text{observado}},F(\theta,X_0,\epsilon))
+\end{displaymath}
+donde \(\theta\) representa los parámetros controlando el comportamiento de los agentes, \(X_0\) representa las condiciones iniciales de la simulación, \(\epsilon\) representa la estocasticidad de la simulación, y \(F\) representa el modelo en sí y sus dinámicas.
+
+Una de las partes más importantes del proceso es la selección de la función de pérdida \(\mathcal{L}\). Esta función se suele aplicar sobre las observaciones agregadas, no sobre las originales, por lo que la operación de agregación también conlleva gran importancia a la hora de asegurar un funcionamiento correcto de los métodos de estimación.
+
+De igual manera, como ya se ha introducido, este proceso de estimación no tiene una relación uno a uno. Existen múltiples conjuntos de parámetros que pueden generar las mismas observaciones. Este problema se discutirá con mayor detalle en la sección \ref{subsec:SotA_estimacion_identif}. Pero antes, conviene realizar un repaso a los métodos más utilizados para la estimación y optimización de los parámetros en ABMs.
+
+\subsection{Métodos tradicionales de estimación}
+\label{subsec:SotA_estimacion_tradicional}
+
+Los métodos tradicionales, como ya se han mencionado en la introducción, son los siguientes:
+\begin{itemize}
+    \item Calibración manual
+    \item Grid Search y Random Search
+    \item Algoritmos evolutivos y genéticos
+    \item Métodos subrogados
+\end{itemize}
+
+Comenzando por el primer método, la calibración manual. Como ya se ha comentado, requiere de conocimiento experto en el dominio y una intervención humana directa, lo que en el caso de un ABM, con interacciones poco intuitivas, y múltiples parámetros que ajustar, resulta inconveniente como método de estimación. Además, no asegura que se vayan a encontrar los parámetros óptimos.
+
+Pasando a los métodos de Grid Search y Random Search, consisten en una exploración no guiada del espacio de parámetros. Esta naturaleza hace que sufran de un aumento significativo de coste computacional debido a la explosión combinatoria a medida que aumenta el número de parámetros. De todas formas, se puede probar que una exploración aleatoria es generalmente mejor que utilizar únicamente Grid Search \cite{james2012}. En cualquier caso, en entornos de alta dimensionalidad paramétrica, ambos métodos son poco eficientes.
+
+Otra familia de métodos son los algoritmos evolutivos y genéticos \cite{storn1997}. Esta serie de metodologías introduce una guía en la exploración del espacio de parámetros, al estudiar la viabilidad de los conjuntos de parámetros que observa, e ir conservando solo aquellos que devuelven mejores resultados. Permite estimar modelos con funciones no diferenciables y puede manejar funciones objetivo complejas y no lineares, pero requiere un elevado número de ejecuciones del simulador, ya que cada individuo (conjunto de parámetros) tiene que evaluarse para determinar su viabilidad. 
+
+Por último, los métodos basados en funciones subrogadas intentan solucionar la necesidad de evaluar constantemente sobre la simulación sustituyendo la función objetivo por otra, denominada subrogada, que la aproxima, permitiendo un análisis más sencillo de la misma \cite{kleijnen2007}. Existen múltiples formas distintas de aproximar la función objetivo, pero una de las más interesantes se va a analizar en la siguiente sección: Optimización Bayesiana.
+
+\subsection{Métodos bayesianos: BO y ABC}
+\label{subsec:SotA_estimacion_bayes}
+
+Una vez analizados los métodos tradicionales, conviene centrarse en dos de los más utilizados y que presentan acercamientos potentes a la optimización y estimación de parámetros.
+
+Comenzando con la \textbf{Optimización Bayesiana (BO)} \cite{shahriari2015}, esta metodología sigue un acercamiento subrogado. Dado el elevado coste computacional que puede tener la evaluación continua de la función objetivo, que depende directamente de la simulación, BO entrena una función aproximada \(\hat{\mathcal{L}}\), que utiliza para estimar los resultados de las diferentes configuraciones de parámetros. Posteriormente, tras escoger una configuración concreta a analizar, la evalúa sobre la simulación original y utiliza el resultado para ajustar la función subrogada, mejorando la siguiente estimación. Esta función subrogada suele ser un Proceso Gaussiano, que permite obtener estimaciones del valor de la función objetivo y de la certeza de ese valor \cite{frazier2018}. Las principales ventajas de este método es la reducción de evaluaciones sobre la simulación, al igual que una exploración eficiente del espacio de parámetros si este es de poca dimensionalidad. Sin embargo, su potencia se reduce al aumentar la dimensionalidad del vector de parámetros, y, al ser un método de optimización, únicamente asegura que se obtienen parámetros que minimizan la función objetivo, sin ninguna clase de posibilidad de análisis sobre si estos parámetros son lo que han generado los datos originales. 
+
+La otra metodología cuyo análisis es interesante es la \textbf{Computación Bayesiana Aproximada (ABC)}. A diferencia de otros métodos, el objetivo de ABC no es encontrar una configuración óptima de parámetros, sino en modelizar una distribución plausible de parámetros \cite{scott2018}. Para ello, obtiene un conjunto de parámetros de una distribución a priori. Después evalúa esos parámetros sobre la simulación, obtiene su distancia con los datos agregados observados, y si esa distancia está por debajo de un determinado valor, añade el conjunto de parámetros a la distribución a posteriori. De esta manera, se va formando una distribución conformada únicamente por aquellos conjuntos de parámetros de los que se obtienen resultados aceptables. Como se puede observar, hay varios puntos clave a la hora de establecer el diseño de esta metodología que pueden influir drásticamente en los resultados \cite{devisscher2023}. La función de distancia, la función de agregación de los datos, y el valor límite de selección son, entre otros, elementos muy relevantes que estudiar si se quiere implementar este tipo de estimación. Nuevas extensiones como la Markov chain Monte Carlo ABC \cite{hazra2020} proponen modificaciones para mejorar el ajuste de la distribución a posteriori a medida que más conjuntos de parámetros se van añadiendo a la misma. Dado que este método obtiene una distribución de parámetros en vez de un valor óptimo único, resulta muy interesante en el caso de querer obtener aquellos parámetros que han generado unas determinadas observaciones agregadas reales. Sin embargo, presenta unas limitaciones elevadas, como un gran coste computacional, un pobre escalado en función de la dimensionalidad de los parámetros, una sensibilidad muy alta a la definición de sus hiperparámetros (valor de corte, distancia, etc.), y una dependencia elevada a la información contenida por las estadísticas de resumen utilizadas dentro del modelo.
+
+\subsection{Identificabilidad y recuperación paramétrica}
+\label{subsec:SotA_estimacion_identif}
+
+Independientemente del método utilizado para la estimación de los parámetros, existe un problema intrínseco que se mantiene. Como se ha mencionado previamente, el verdadero objetivo es la recuperación de los parámetros reales del sistema que se quiere modelizar. Sin embargo, todos los métodos observados únicamente estiman los parámetros que genera unas observaciones los más similares posibles a las reales. Y dado que la relación entre unas determinadas observaciones agregadas y los parámetros que las forman no es uno a uno, sino uno a muchos, surge el problema de la identificabilidad. Este último punto se ve ilustrado por el siguiente ejemplo.
+Considérese un modelo muy simple:
+\begin{displaymath}
+    Y = \theta_1 + \theta_2
+\end{displaymath}
+Si la observación es \(Y=1\), entonces todos aquellos parámetros que cumplan \(\theta_1+\theta_2=1\) producen el mismo resultado. Por ende, aunque se dispusiera de un modelo perfectamente calibrado, es posible que existan casos para los que los parámetros no puedan ser recuperados inequívocamente.
+
+Otro detalle a tener en cuenta en el caso de los ABMs, es que la interacción entre las diferentes reglas de comportamiento puede compensar la modificación de sus valores. Si existe un modelo que presenta dos reglas de comportamiento opuestas, el aumento de una puede compensar el aumento de la otra en el resultado final. La interconexión de las reglas puede ser relevante de cara a la estimación paramétrica del modelo.
+
+También resulta interesante analizar el efecto de la granularidad de la agregación de las observaciones originales sobre la cantidad de información que se puede obtener de cara a la estimación de parámetros. Si la agregación inicial elimina información temporal, esa característica no se podrá determinar claramente al estimar los parámetros finales.
+
+Existen múltiples acercamientos al estudio de la identificabilidad. El análisis de sensibilidad mide el impacto de modificaciones en valores individuales de los parámetros sobre el resultado global. \cite{gutenkust2007} Otro acercamiento es el análisis de la matriz jacobiana, aunque este método necesita que el modelo sea diferenciable. Otro método muy utilizado es la verosimilitud de perfiles (o profile likelihood). \cite{raue2013}
+
+Como se puede observar, estimar los parámetros óptimos, sea por el método que sea, no garantiza la recuperación de los parámetros originales del modelo. Es necesario realizar análisis posteriores para estudiar este ajuste, aunque en algunos casos puede ser imposible obtener inequívocamente la parametrización real.
+
+\section{Computación diferenciable}
+\label{sec:SotA_computacion}
+
+\subsection{Bases matemáticas de la diferenciación}
+\label{subsec:SotA_computacion_bases}
+
+La diferenciación como técnica matemática se puede entender como una forma de medir la evolución de la salida de una función, en base a modificaciones de sus parámetros. Si consideramos la siguiente función parametrizada:
+\begin{displaymath}
+    y=f(\theta_1,\theta_2,\ldots,\theta_n)
+\end{displaymath}
+La derivada parcial con respecto al parámetro \(\theta_i\) es:
+\begin{displaymath}
+    \frac{\partial y}{\partial \theta_i}
+\end{displaymath}
+Esta derivada parcial representa la sensitividad del resultado de la función a cambios en la variable \(\theta_i\), mientras que el resto se mantienen fijas.
+
+Si calculamos esta derivada para cada uno de los parámetros de la función, obtenemos el gradiente:
+\begin{displaymath}
+    \nabla_\theta f =
+    \begin{bmatrix}
+        \frac{\partial f}{\partial \theta_1}\\
+        \frac{\partial f}{\partial \theta_2}\\
+        \vdots\\
+        \frac{\partial f}{\partial \theta_n}
+    \end{bmatrix}
+\end{displaymath}
+Este gradiente representa la dirección en la que se produce el mayor incremento local de la función sobre la que se ha calculado, si esta es diferenciable.\cite{grienwank2000}
+
+Una de las propiedades más importantes de la diferenciación es la llamada regla de la cadena (o chain rule en la mayor parte de la literatura). Determina que dada una composición de funciones diferenciables, su derivada es la multiplicación de las derivadas parciales de las funciones compuestas \cite{baydin2018}. Por ejemplo, dada la expresión:
+\begin{displaymath}
+    x \longrightarrow z=g(x)
+    \longrightarrow y=f(z)
+\end{displaymath}
+la derivada de y en función de x es la siguiente:
+\begin{displaymath}
+    \frac{dy}{dx}=
+    \frac{dy}{dz}\frac{dz}{dx}
+\end{displaymath}
+Esta propiedad permite dividir procesos computacionales complejos en conjuntos de operaciones más simples, y calcular el gradiente a través de las mismas. La forma de descomponer y representar estos procesos complejos se conoce como grafos computacionales. Estos grafos dirigidos representan el flujo de operaciones de un proceso, y están formados por operaciones matemáticas sencillas. Un ejemplo sería el siguiente:
+\begin{displaymath}
+    y=(x_1+x_2)x_3
+\end{displaymath}
+El grafo computacional de la expresión anterior sería el de la figura \ref{fig:2.1}.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{grafo.png}
+    \caption{Grafo computacional de \(y=(x_1+x_2)x_3\)}
+    \label{fig:2.1}
+\end{figure}
+
+Los nodos de un grafo computacional representan variables u operaciones, mientras que los vértices representan dependencias entre estas variables y operaciones. Como cada operación tiene una derivada local, se puede aplicar la regla de la cadena para propagar la derivada a través de todo el grafo, y así poder calcular el gradiente global del grafo computacional.
+
+El último concepto matemático básico que hace falta comentar es el Jacobiano. Este es una matriz de la derivada parcial de un vector de parámetros sobre un vector de resultados. De esta forma se puede analizar la sensibilidad de cada resultado a cada parámetro individual.
+
+\subsection{Diferenciación automática (AD)}
+\label{subsec:SotA_computacion_AD}
+
+La diferenciación automática utiliza los grafos computacionales que se han mencionado antes y la propiedad de la regla de la cadena para propagar el gradiente a través de toda una función compleja, y así poder obtener las derivadas. \cite{baydin2018}
+
+La tabla \ref{tab:SotA_computacion_AD_tipos} distingue los diferentes tipos de diferenciación que existen.
+
+\begin{table}
+    \centering
+    \begin{tabular}{ || m{2.6cm} | m{6cm}| m{5cm} || }
+        \hline
+         Método&  Descripción& Limitaciones\\
+         \hline\hline
+         Diferenciación numérica&  Aproxima derivadas mediante pequeñas perturbaciones en las entradas& Errores numéricos y coste computacional\\
+         \hline
+         Diferenciación simbólica&  Manipula expresiones matemáticas para obtener derivadas analíticas& Complejidad de las expresiones y crecimiento simbólico\\
+         \hline
+         Diferenciación automática&  Aplica la regla de la cadena a las operaciones que realiza un programa& Requiere operaciones diferenciables y un grafo computacional manejable\\
+         \hline
+    \end{tabular}
+    \caption{Tipos de diferenciación}
+    \label{tab:SotA_computacion_AD_tipos}
+\end{table}
+
+Dentro de la diferenciación automática, se pueden distinguir dos tipos: hacia delante (forward-mode AD), y hacia atrás (reverse-mode AD).
+
+En el primer caso, según se va evaluando el valor de la función a lo largo del grafo computacional, también se calcula y propaga la derivada. Este método es especialmente útil cuando el número de elementos de entrada del grafo es notablemente inferior al número de elementos de salida, ya que al irse calculando según se va evaluando, se pueden reutilizar los valores anteriores para reducir la carga computacional.
+
+El segundo caso es, como dice su nombre, el inverso. En una primera pasada se evalúa la función, y una vez obtenido el valor final, se va calculando el gradiente del grafo computacional hacia atrás. Esta metodología es especialmente útil cuando el número de salidas es menor que el número de entradas, y es el método más utilizado en dominios como el aprendizaje automático, debido a la naturaleza de las redes neuronales.
+
+En el caso de los ABMs, habitualmente existen múltiples parámetros de entrada, pero solo una función de pérdida, por lo que el método de diferenciación automática elegido suele ser el reverse-mode AD. Sin embargo, ninguno de los dos métodos es inherentemente superior. La elección de uno u otro depende enteramente del tipo de grafo computacional con el que se esté trabajando.
+
+\subsection{Optimización basada en gradientes}
+\label{subsec:SotA_computacion_grad}
+
+Una vez visto cómo se obtienen los gradientes de una función mediante AD, el siguiente problema es utilizarlos para optimizar la función, o lo que es lo mismo, obtener el valor optimo de los parámetros de entrada. Este proceso se denomina descenso del gradiente (gradient descent).
+
+Dado el siguiente problema de optimización:
+\begin{displaymath}
+    \theta^*=\arg\min_{\theta}\mathcal{L}(\theta)
+\end{displaymath}
+donde \(\theta\) representa los parámetros a optimizar, \(\mathcal{L}\) es la función de pérdida u objetivo, y \(\theta^*\) representa la configuración óptima de los parámetros.
+
+La regla de actualización de dichos parámetros según el descenso del gradiente es la siguiente:
+\begin{displaymath}
+    \theta_{k+1}=
+    \theta_k-\eta\nabla_\theta\mathcal{L}(\theta_k)
+\end{displaymath}
+donde \(k\) es el paso actual, \(\eta\) es la tasa de aprendizaje (learning rate), y \(\nabla_\theta\) es el gradiente estimado sobre los parámetros en el paso actual. \cite{ruder2016}
+
+De esta forma, a cada paso, los parámetros son modificados en la dirección que indica el gradiente, y esta modificación es regulada por la tasa de aprendizaje, cuya inicialización es muy importante, ya que puede determinar que el método no converja o se quede atascado en un mínimo local.
+
+A partir del método de descenso del gradiente han surgido múltiples extensiones relevantes. Este trabajo no va a definirlas en detalle, pero sí resulta interesante mencionar las más utilizadas:
+\begin{itemize}
+    \item Descenso del gradiente estocástico (SGD): ampliación que calcula el descenso del gradiente sobre un subconjunto de observaciones, en vez de sobre todo el conjunto. \cite{bottou2018}
+    \item Momentum SGD: ampliación de SGD que añade un factor de relevancia a gradientes anteriores, para evitar estancamientos y acelerar la convergencia
+    \item Adam: extensión que combina el acercamiento del momentum con una tasa de aprendizaje adaptativa, para mejorar convergencia. \cite{kingma2014_1}
+\end{itemize}
+
+La optimización mediante descenso del gradiente tiene varios desafíos al aplicarse en un entorno real. Es bastante sensible a la inicialización inicial, puede quedarse atrapada en mínimos locales o zonas con un gradiente nulo, los gradientes pueden explotar o desaparecer si no se tratan adecuadamente, y no establece ningún tipo de restricción sobre los parámetros que se optimizan, entre otras. Para estas dificultades han ido surgiendo soluciones y herramientas, pero se debe tener en cuenta estas limitaciones a la hora de aplicar este método de optimización.
+
+\subsection{Programación diferenciable y simulaciones}
+\label{subsec:SotA_computacion_simulaciones}
+
+Por ahora se ha visto que el descenso del gradiente puede utilizarse para optimizar los parámetros de una función por compleja que sea, siempre y cuando sus componentes sean diferenciables. Sin embargo, las simulaciones (y en particular los ABMs) no son solo una función, sino un proceso que se evalúa múltiples veces seguidas. Por tanto, es necesario comentar cómo se puede propagar el gradiente a través de este tipo de sistemas.
+
+En un caso general, un programa puede entenderse como una composición de operaciones. Como se ha visto anteriormente, si todas las operaciones son diferenciables, el programa entero puede ser diferenciado utilizando la regla de la cadena. Un framework de programación computacional muy común es \texttt{PyTorch} \cite{paszke2019}. Es una librería para Python, uno de los lenguajes de programación más utilizados para aprendizaje automático, que permite establecer todas las herramientas necesarias para realizar este tipo de programación.
+
+La principal evolución de un programa diferenciable a una simulación es el elemento temporal. Un sistema dinámico evoluciona siguiendo la estructura:
+\begin{displaymath}
+    S_{t+1}=F_\theta(S_t)
+\end{displaymath}
+donde \(S_t\) representa el estado en el paso \(t\), \(F_\theta\) representa la función de transición, y \(\theta\) representa los parámetros que controlan el sistema. 
+
+Después de \(T\) iteraciones:
+\begin{displaymath}
+    S_T=F_\theta^{(T)}(S_0)
+\end{displaymath}
+El objetivo final para poder realizar la optimización por descenso del gradiente sería obtener el gradiente de la función de pérdida (que depende de \(S_T\)) sobre los parámetros \(\theta\). Si se considera que la función de transición \(F_\theta\) es diferenciable, mediante la regla de la cadena, se puede obtener que:
+\begin{displaymath}
+    \frac{\partial S_{t+1}}{\partial\theta}
+    =
+    \frac{\partial F_\theta}{\partial S_t}
+    \frac{\partial S_t}{\partial\theta}
+    +
+    \frac{\partial F_\theta}{\partial\theta}
+\end{displaymath}
+Por tanto, se puede ver que el gradiente en el paso \(T\) depende de los gradientes en los pasos anteriores, por lo que la influencia de los mismos se puede propagar hasta los parámetros, y así poder optimizarlos.
+
+De este resultado surge la Backpropagation Throught Time (BPTT) \cite{werbos1990}. Es un método que aplica reverse-mode AD a secuencias de operaciones a lo largo de distintas etapas. Funciona de la siguiente manera: la simulación se ejecuta hacia delante a lo largo del tiempo. Los valores intermedios se van guardando para permitir la posterior computación. Se calcula la función de pérdida en base a los resultados finales. Se propaga el gradiente hacia atrás a través de las diferentes etapas de la simulación. Se calcula la influencia de cada parámetro en la función de pérdida.
+
+Como cabe esperar, los problemas que presentaba el método de optimización básico se mantienen e incluso son amplificados al aplicarse a secuencias temporales largas. El coste de memoria es muy elevado, al tener que guardar valores intermedios para toda la simulación. De igual manera, a medida que el horizonte de simulación aumenta, también lo hace el coste computacional, ya que la cadena de derivadas que se debe calcular es mayor. \cite{pascanu2012}
+
+Pese a estos problemas, la optimización basada en gradientes se ha utilizado con éxito en dominios de simulación como el físico \cite{hu2020, smith2018}, con múltiples trabajos proponiendo frameworks e implementaciones. 
+
+\subsection{Diferenciación de operaciones discretas y estocásticas}
+\label{subsec:SotA_computacion_stochastic}
+
+Todo modelo basado en agentes puede entenderse como un sistema que evoluciona en el tiempo. Sin embargo, los ABMs suelen depender de distribuciones probabilísticas, decisiones discretas, condiciones y otras operaciones no diferenciables. Es por esto que han surgido múltiples líneas de trabajo para intentar crear aproximaciones de estas operaciones que permitan su diferenciabilidad. Volviendo al ejemplo del modelo de alquiler de bicicletas, algunas de las operaciones no diferenciables serían las siguientes:
+\begin{itemize}
+    \item Creación de ramas condicionales: if numero\_de\_bicicletas > 0
+    \item Decisiones binarias: alquilar una bicicleta (sí o no)
+    \item Elecciones estocásticas categóricas: elegir a qué estación se quiere ir
+    \item Creación y eliminación de agentes: después de su viaje, un individuo ya no vuelve a alquilar una bicicleta
+\end{itemize}
+
+Un acercamiento que permite la diferenciación de algunos de estos problemas es la relajación continuo (continous relaxation). Consiste en aproximar la decisión discreta mediante una función continua. Por ejemplo, una función discreta que decide entre 0 y 1 puede aproximarse con una función sigmoide, con un parámetro \(k\) para controlar su inclinación. Este tipo de funciones son completamente diferenciables, pero no representan exactamente la decisión original. Además, se crea un intercambio entre precisión de la aproximación y estabilidad del gradiente. Cuánto más se aproxima la función sigmoide a la original, más fácil es que el gradiente desaparezca en aquellas zonas que no son justo el cambio de valores.
+
+Otro truco utilizado para poder diferenciar el muestreo estocástico es la reparametrización. Dada una variable aleatoria \(z\sim p_\theta(z)\), se puede reescribir la distribución como \(z=g(\theta,\epsilon)\), donde \(\epsilon\sim p(\epsilon)\) se obtiene de una distribución paramétricamente independiente. \cite{kingma2014_2}
+
+Para las distribuciones discretas, se desarrolló el método de reparametrización con Gumbell-Softmax \cite{jang2016}. Permite representar decisiones discretas como una distribución estadística continua. Sin embargo, como es el caso con todos estos trucos, introduce un sesgo que puede afectar al cálculo del gradiente. Dentro del framework \texttt{flame} se demuestra que este método puede divergir de la distribución real relativamente rápido, y se propone otra implementación distinta para reparametrizar este tipo de situaciones. \cite{chopra2024}
+
+Dado que una aproximación, sustitución o reparametrización suele introducir cierto sesgo, o un aumento de la varianza, es muy importante el análisis de la calidad de los gradientes obtenidos utilizando estas herramientas. El hecho de convertir las operaciones originales en sus contrapartes diferenciables no asegura que el gradiente obtenido se comporte como el de la función original. Además, si se utilizan estas aproximaciones para realizar la simulación, el comportamiento puede ser distinto al que inicialmente se planteó. \cite{quera-bofarull2023} Por ello, en muchas ocasiones, para la primera pasada sobre la simulación se utiliza el modelo original sin modificar, y solo para la pasada hacia atrás se utilizan las aproximaciones para calcular el gradiente.
+
+En cualquier caso, dado un modelo que necesite de la utilización de este tipo de trucos y métodos, es indispensable analizar la calidad de los resultados y gradientes obtenidos.
+
+\section{ABMs diferenciables}
+\label{sec:SotA_DABMs}
+
+\subsection{Bases y primeras implementaciones}
+\label{subsec:SotA_DABMs_bases}
+
+Como se ha visto en la sección \ref{sec:SotA_ABMs}, los modelos basados en agentes tradicionales están formados por agentes individuales cuyo comportamiento está definido por una serie de reglas. Estas reglas determinan la evolución del sistema a lo largo del tiempo. El problema que tienen los acercamientos tradicionales es que no permiten que se propaguen gradientes desde los resultados a los parámetros, por lo que se han utilizado los métodos de calibración vistos en la sección \ref{sec:SotA_estimacion}.
+
+Los ABMs diferenciables intentan remediar este problema, haciendo que la computación del sistema sea compatible con la diferenciación automática. De esta forma, se puede calcular el siguiente gradiente:
+\begin{displaymath}
+\frac{\partial S_T}{\partial \theta}
+\end{displaymath}
+Este cálculo es muy importante, ya que habilita la optimización guiada por gradientes, permite realizar un análisis de sensibilidad a los parámetros más preciso, y permite integrar aprendizaje automático a los ABMs.
+
+La formalización matemática de un DABM es equivalente a la de un ABM clásico. La principal diferencia está en \({F_\theta}\), la función de transición entre estados. En un DABM esta función debe ser diferenciable, para poder utilizar la regla de la cadena para propagar el gradiente a través del modelo. El objetivo final de esta propagación del gradiente es obtener la siguiente expresión:
+\begin{displaymath}
+\frac{\partial \mathcal{L}}{\partial\theta}
+=
+\frac{\partial\mathcal{L}}{\partial S_T}
+\frac{\partial S_T}{\partial\theta}
+\end{displaymath}
+donde \(\mathcal{L}\) es la función de pérdida del modelo, \(S_T\) es el estado final de la simulación, y \(\theta\) es el conjunto de parámetros del sistema.
+
+Este gradiente se utiliza para guiar el siguiente problema de optimización:
+\begin{displaymath}
+\theta^*=
+\arg\min_\theta
+\mathcal{L}
+\left(
+Y_{\text{observado}},
+G(S_T(\theta))
+\right)
+\end{displaymath}
+donde \(G()\) es una función de agregación.
+
+Gracias a esta formulación, se pueden optimizar los parámetros que determinan el comportamiento individual de los agentes, a pesar de que la función de pérdida se está calculando sobre observaciones agregadas finales.
+
+Uno de los primeros acercamientos a este dominio se puede encontrar en Andelfinger (2021) \cite{andelfinger2021}. En él se demuestra que la computación diferencial se puede introducir a modelos basados en agentes tradicionales si se sustituyen las operaciones discretas por aproximaciones continuas. Se hace un análisis inicial de las diferencias en cuanto a rendimiento entre modelos diferenciables y modelos clásicos, se presentan posibles sustituciones de las funciones no diferenciables, y, principalmente, se estudian las limitaciones que estas sustituciones y reparametrizaciones introducen.
+
+La parte más importante de estas primeras publicaciones es que abren la puerta a lineas de investigación sobre la escalabilidad, consistencia, y rendimiento de este tipo de modelos, y los establece como una solución viable a problemas de simulación.
+
+\subsection{Arquitecturas escalables de ABMs}
+\label{subsec:SotA_DABMs_escalable}
+
+El siguiente paso es observar la escalabilidad de este paradigma. Tradicionalmente, los lenguajes y herramientas orientadas a modelos basados en agentes los implementan como objetos, siguiendo una metodología de programación orientada a objetos. Esto hace que cada agente sea un objeto individual, que contiene sus reglas, características, interacciones, y referencias al entorno. Conceptualmente resulta muy intuitivo el motivo detrás de esta implementación, pero a medida que aumenta el número de agentes y el horizonte de simulación, el coste computacional puede verse muy aumentado, especialmente al tener en cuenta que las DABMs deben guardar a su vez los grafos de computación de cada paso simulado y guardar estados intermedios para propagar el gradiente. 
+
+Para intentar solucionar estas limitaciones, surgieron las representaciones basadas en tensores y grafos. DeepABM \cite{chopra2022} es la introducción de este tipo de representación. Utiliza el paso geométrico de mensajes a través de redes neuronales aplicadas a grafos como sustitución de los objetos y sus interacciones.
+
+Se establecen los agentes y sus interacciones como un grafo, siendo los agentes los vértices y las interacciones las aristas. Cada agente tiene un vector de características \(h_i^t =\text{estado}_i,\text{atributos}_i,\ldots]\). Las interacciones de los agentes se representan con la siguiente expresión:
+\begin{displaymath}
+m_i^t =
+\operatorname{AGG}
+\left(
+\left\{
+\phi(h_i^t,h_j^t,e_{ij})
+:j\in\mathcal{N}(i)
+\right\}
+\right)
+\end{displaymath}
+y los estados de los agentes se actualizan siguiendo la siguiente fórmula:
+\begin{displaymath}
+h_i^{t+1}=
+\psi(h_i^t,m_i^t)
+\end{displaymath}
+Donde \(\phi\) rige cómo se relacionan los agentes, y \(\psi\) define cómo se actualiza el estado interno de los agentes en base a sus interacciones.
+
+Esta arquitectura tiene una serie de ventajas principales:
+\begin{itemize}
+    \item Representación eficiente de los agentes.
+    \item Permite la computación paralela de las interacciones.
+    \item Al ser paralelizable se puede acelerar mediante GPUs.
+    \item Permite una integración más sencilla con optimización basada en gradientes.
+\end{itemize}
+Prueba de esto es que el estudio de DeepABM asegura haber podido modelizar y ejecutar 200 millones de interacciones entre 100.000 agentes en unos 90 segundos \cite{chopra2022}, demostrando el gran avance que resulta esta representación en cuanto a eficiencia. Además, este trabajo ya plantea la idea de que los DABMs podrían utilizarse para la optimización y estimación de parámetros a nivel micro a partir de datos a nivel macro.
+
+\subsection{Calibración diferenciable y estimación paramétrica}
+\label{subsec:SotA_DABMs_estimacion}
+
+Ya se ha explicado en secciones anteriores el funcionamiento de la calibración de un modelo general aplicando diferenciación automática, y en el caso de un DABM el proceso es el mismo. La principal característica que tienen estos modelos que hacen interesante el análisis de la modelización inversa de comportamiento es que el gradiente se calcula sobre observaciones globales agregadas, mientras que luego se propaga sobre reglas de decisión individuales. Esto es relevante debido a que permite teóricamente obtener los comportamientos individuales que causan la aparición de un comportamiento emergente.
+
+Un año más tarde del artículo anterior, surge GradABM \cite{chopra2023}. En él se introduce una arquitectura escalable y diferenciable para la simulación basada en agentes, probada en el campo de la epidemiología. Permite la incorporación de fuentes de datos heterogéneas y la creación y simulación de poblaciones de millones de individuos en segundos. Además, introduce el proceso de calibración de parámetros partiendo de datos globales agregados. Sin embargo, no calibra unos parámetros de comportamiento concretos, sino una red que predice estos parámetros dados unos datos.
+
+Otro acercamiento interesante es el de Quera-Bofarull et al. (2023 A) \cite{quera-bofarull2023_2}. En este trabajo se intenta combinar la inferencia bayesiana con los modelos basados en agentes diferenciables. Como ya se ha comentado anteriormente, obtener un solo conjunto de parámetros puede no ser adecuado dado el problema de identificabilidad. El objetivo de la inferencia bayesiana es obtener una distribución a posteriori de parámetros, para luego poder obtener parámetros de ella de manera estocástica, asegurando que no se ha obtenido un solo valor erróneo. Este acercamiento puede ser interesante en casos en los que no se conozca el comportamiento individual real, y se quiera poder modelizar múltiples posibilidades.
+
+Sin embargo, también se han realizado trabajos que identifican las limitaciones de estos métodos. Dado que el campo todavía es muy joven existen múltiples posibles acercamientos a los trucos y herramientas necesarios para permitir la diferenciación de estos modelos. Quera-Bofarull et al. (2023 B) \cite{quera-bofarull2023} identifica varias limitaciones de esta metodología, entre las que destacan las 5 siguientes:
+\begin{enumerate}
+    \item Aleatoriedad discreta: como ya se ha descrito antes, este tipo de eventos resulta incompatible con la diferenciación, por lo que los métodos utilizados para remediarlo pueden influenciar de manera notable los DABMs.
+    \item Diferenciación hacia delante frente a diferenciación hacia atrás: la diferencia entre estas dos metodologías ya se ha mencionado en la sección \ref{subsec:SotA_computacion_AD}, por lo que no se va a entrar en detalle. Sin embargo, resulta muy relevante discernir adecuadamente cuál de los métodos de diferenciación resulta más apropiado para cada modelo, ya que el coste computacional y de memoria del modelo depende en gran medida de esta decisión.
+    \item Fiabilidad del gradiente: dado que para el cálculo del gradiente se utilizan aproximaciones y reparametrizaciones, las derivadas obtenidas pueden no ser equivalentes a las de la función original, guiando de manera equivocada la optimización.
+    \item Fidelidad del comportamiento: si para la simulación se utilizan también las funciones aproximadas, existe el riesgo de que el comportamiento final no sea fiel a la definición original del sistema.
+    \item Coste computacional: como ya se ha comentado a lo largo del trabajo, la diferenciación puede introducir un aumento del coste computacional y de memoria del modelo, al tener que almacenar más información y realizar varias pasadas de la simulación.
+\end{enumerate}
+
+Como se ha visto, las investigaciones hasta ahora han demostrado que los DABMs son una alternativa válida para la estimación de parámetros que reproducen un comportamiento agregado. Sin embargo, sigue existiendo diferencia entre esta capacidad y la de recuperar los parámetros de comportamiento que han generado un sistema en particular, por lo que todavía existen lineas de investigación interesantes en el campo.
+
+\subsection{Frameworks y aplicaciones}
+\label{subsec:SotA_DABMs_frameworks}
+
+En cualquier campo de investigación nuevo existen problemas de heterogeneidad de metodologías y arquitecturas, pero esta cuestión es especialmente relevante en un campo que surge de los ABMs, que tradicionalmente adolecen de una carencia de estándares, más allá del que se intentó establecer con ODD \cite{grimm2010}. Esta ausencia de estructuras generales causa que exista una barrera de entrada muy grande a la investigación de los DABMs, ya que cada trabajo tiene que desarrollar un sistema para hacer simulaciones diferenciables de la nada.
+
+Para intentar solucionar esta ausencia surge \texttt{flame} \cite{chopra2024}, un framework general que permite la definición, simulación y optimización de modelos basados en agentes diferenciables. Contiene una interfaz a Python, ejecución en GPUs, funciones para tratar y aproximar funciones no diferenciables, incorporación directa con PyTorch, y utilidades para aprendizaje basado en gradientes. Gracias a esta librería, la creación de DABMs en diferentes dominios es más sencilla y unificada, permitiendo la comparación de múltiples modelos y metodologías. Además, se ha introducido la posibilidad de utilizar APIs de modelos de lenguaje (LLMs), permitiendo el estudio de los modelos basados en agentes generativos, y el uso de estas herramientas para modelizar agentes más "humanos".
+
+También se ha explorado la posibilidad de aplicar diferenciación automática e inferencia variacional a ABMs ya establecidos como Sugarscape \cite{quera-bofarull2025}. Sin embargo, esta investigación todavía se encuentra en un estado muy temprano, por lo que su impacto todavía no se puede medir correctamente.
+
+Como se ha podido ver a lo largo de toda esta revisión de la literatura, los modelos basados en agentes diferenciables son un campo de investigación prometedor, que está siendo estudiado para dominios como el epidemiológico \cite{chopra2023}, el económico \cite{quera-bofarull2025}, y el social \cite{chopra2024}, entre otros.
+
+Un ejemplo especialmente interesante para este trabajo es el encontrado en Mitomi et al. (2025) \cite{mitomi2025}. En esta publicación, se estudia el ajuste de los precios de un sistema de alquiler de bicicletas en base a datos agregados del número de alquileres por estación, utilizando un modelo basado en agentes diferenciable. Define un sistema sencillo en el que tanto los trayectos como la modificación de los mismos se basa en distribuciones probabilísticas discretas aproximadas mediante Gumbell-Softmax. Su objetivo es encontrar factores de descuento que motiven a los usuarios a cambiar su estación de destino, y de esta forma reducir el coste asociado a la redistribución de las bicicletas para asegurar una oferta completa. De este trabajo se puede extraer una inspiración general del diseño del entorno, como se podrá ver en la , junto con la demostración de que el dominio del alquiler de bicicletas se ajusta bien al paradigma de DABMs. Su reciente publicación, a fecha de redacción de este trabajo, en una revista tan relevante como Nature, es muestra de la relevancia que tiene este campo de investigación, y fundamenta el estudio de las posibles aplicaciones y limitaciones de los modelos basados en agentes diferenciables.
+
+\section{Resumen y brechas de investigación}
+\label{sec:SotA_resumen}
+
+Como se puede observar, la investigación en este área es muy reciente, con múltiples trabajos todavía en un estado de preimpresión o recién publicados. Los métodos tradicionales de modelización basada en agentes presentan limitaciones bastante importantes, como un coste computacional muy elevado a la hora de estimar sus parámetros. Además, se han encontrado complicaciones en los primeros acercamientos que se han hecho para poder introducir la computación diferenciable a los ABMs \cite{quera-bofarull2023}. Sin embargo, frameworks de trabajo como \texttt{flame} \cite{chopra2024} presentan arquitecturas universales para el desarrollo de estos modelos basados en agentes diferenciables, a la vez que ofrecen múltiples herramientas revisadas para la modelización y aproximación de la mayor parte de elementos no diferenciables de un sistema cualquiera.
+
+La investigación que se ha realizado anteriormente demuestra el potencial que tienen los DABMs para la optimización basada en gradientes, la calibración de parámetros, y el análisis de sensibilidad de la simulación con respecto a los parámetros. Gracias a esta base fundacional, resulta lógico estudiar la relación inversa entre los resultados globales emergentes y los comportamientos individuales que los forman. Sin embargo, ser capaces de reproducir los resultados agregados originales no implica necesariamente que se haya entendido y obtenido la estructura interna del modelo, ni que se hayan obtenido los parámetros reales.
+
+Es importante diferenciar tres problemas distintos: por un lado está la \textbf{reproducción de resultados a nivel macro}, que consiste únicamente en conseguir parámetros que generen el mismo resultado que se observó originalmente. El segundo problema es la \textbf{recuperación a nivel micro}, que consiste en que los parámetros obtenidos representen fielmente el comportamiento micro real; y dado que múltiples combinaciones de parámetros pueden devolver el mismo resultado global, resolver el problema anterior no garantiza resolver este. Finalmente, el último problema es la \textbf{generalización}, que consiste en que los parámetros obtenidos, además de representar el comportamiento micro original y generar un comportamiento emergente similar a las observaciones obtenidas, mantengan estas características al modificar las condiciones iniciales o componentes del sistema. 
+
+Se puede ver que los tres problemas anteriores siguen una estructura en la que el anterior no asegura que se vaya a cumplir el siguiente. Por tanto, este trabajo investiga cómo de factible es obtener unos comportamientos individuales que sean consistentes con los reales para el dominio, a partir de datos globales agregados. Primero se aplicará esta metodología en un caso sintético sencillo, cuyos parámetros sean conocidas, para poder medir la precisión y generalización del método. Posteriormente, se intentará realizar la misma inferencia de parámetros a un conjunto de datos de alquiler de bicicletas con datos públicos de la ciudad de Madrid, con el fin de probar la utilidad de los DABMs en un caso real. Se pondrá especial énfasis en la evaluación de los tres problemas mencionados en el párrafo anterior.

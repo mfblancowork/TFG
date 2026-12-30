@@ -1,0 +1,108 @@
+\babel@toc {spanish}{}\relax 
+\babel@toc {english}{}\relax 
+\babel@toc {spanish}{}\relax 
+\contentsline {chapter}{\numberline {1}Introducción}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Trasfondo y motivación}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Modelos Basados en Agentes (ABMs)}{1}{section.1.2}%
+\contentsline {section}{\numberline {1.3}Limitaciones de la calibración tradicional de ABMs}{2}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Computación diferencial}{3}{section.1.4}%
+\contentsline {section}{\numberline {1.5}Objetivos del trabajo}{3}{section.1.5}%
+\contentsline {section}{\numberline {1.6}Estructura del documento}{4}{section.1.6}%
+\contentsline {chapter}{\numberline {2}Estado del arte}{5}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Modelización basada en agentes (ABMs)}{5}{section.2.1}%
+\contentsline {subsection}{\numberline {2.1.1}Bases y principios de modelización}{5}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {2.1.2}Comportamiento emergente}{7}{subsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.1.3}Parametrización y estocasticidad}{7}{subsection.2.1.3}%
+\contentsline {section}{\numberline {2.2}Estimación de parámetros en ABMs}{9}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Métodos tradicionales de estimación}{9}{subsection.2.2.1}%
+\contentsline {subsection}{\numberline {2.2.2}Métodos bayesianos: BO y ABC}{10}{subsection.2.2.2}%
+\contentsline {subsection}{\numberline {2.2.3}Identificabilidad y recuperación paramétrica}{11}{subsection.2.2.3}%
+\contentsline {section}{\numberline {2.3}Computación diferenciable}{12}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Bases matemáticas de la diferenciación}{12}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}Diferenciación automática (AD)}{14}{subsection.2.3.2}%
+\contentsline {subsection}{\numberline {2.3.3}Optimización basada en gradientes}{14}{subsection.2.3.3}%
+\contentsline {subsection}{\numberline {2.3.4}Programación diferenciable y simulaciones}{15}{subsection.2.3.4}%
+\contentsline {subsection}{\numberline {2.3.5}Diferenciación de operaciones discretas y estocásticas}{17}{subsection.2.3.5}%
+\contentsline {section}{\numberline {2.4}ABMs diferenciables}{18}{section.2.4}%
+\contentsline {subsection}{\numberline {2.4.1}Bases y primeras implementaciones}{18}{subsection.2.4.1}%
+\contentsline {subsection}{\numberline {2.4.2}Arquitecturas escalables de ABMs}{19}{subsection.2.4.2}%
+\contentsline {subsection}{\numberline {2.4.3}Calibración diferenciable y estimación paramétrica}{20}{subsection.2.4.3}%
+\contentsline {subsection}{\numberline {2.4.4}Frameworks y aplicaciones}{21}{subsection.2.4.4}%
+\contentsline {section}{\numberline {2.5}Resumen y brechas de investigación}{22}{section.2.5}%
+\contentsline {chapter}{\numberline {3}Definición del modelo}{25}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Componentes del modelo y representación de un estado}{25}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}Agentes: Usuarios}{26}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {3.1.2}Estaciones como objetos}{26}{subsection.3.1.2}%
+\contentsline {subsection}{\numberline {3.1.3}El entorno}{26}{subsection.3.1.3}%
+\contentsline {section}{\numberline {3.2}Funcionamiento de la simulación}{27}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}Modelización de comportamiento}{27}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}Dinámicas de alquiler y selección de destino}{28}{subsection.3.2.2}%
+\contentsline {subsubsection}{Elección de destino para ``paseo''}{30}{section*.4}%
+\contentsline {subsubsection}{Elección de destino para ``desplazamientos''}{30}{section*.5}%
+\contentsline {subsubsection}{Elección de destino para ``puntual''}{31}{section*.6}%
+\contentsline {subsection}{\numberline {3.2.3}Evolución del sistema y transición entre estados}{31}{subsection.3.2.3}%
+\contentsline {section}{\numberline {3.3}Implementación computacional y diferenciabilidad}{32}{section.3.3}%
+\contentsline {section}{\numberline {3.4}Resumen de la dinámica del modelo}{33}{section.3.4}%
+\contentsline {section}{\numberline {3.5}Asunciones y limitaciones}{33}{section.3.5}%
+\contentsline {chapter}{\numberline {4}Experimentación}{35}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Caso sintético}{36}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Conjunto de experimentos 1}{36}{subsection.4.1.1}%
+\contentsline {subsubsection}{Experimento 1}{36}{section*.7}%
+\contentsline {subsubsection}{Experimento 2}{37}{section*.8}%
+\contentsline {subsection}{\numberline {4.1.2}Conjunto de experimentos 2}{37}{subsection.4.1.2}%
+\contentsline {subsubsection}{Experimento 1}{37}{section*.9}%
+\contentsline {subsubsection}{Experimento 2}{37}{section*.10}%
+\contentsline {subsection}{\numberline {4.1.3}Conjunto de experimentos 3}{38}{subsection.4.1.3}%
+\contentsline {subsubsection}{Experimento 1}{38}{section*.11}%
+\contentsline {subsubsection}{Experimento 2}{38}{section*.12}%
+\contentsline {subsection}{\numberline {4.1.4}Conjunto de experimentos 4}{39}{subsection.4.1.4}%
+\contentsline {subsubsection}{Experimento 1}{39}{section*.13}%
+\contentsline {section}{\numberline {4.2}Caso real}{39}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Experimento 1}{40}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}Experimento 2}{41}{subsection.4.2.2}%
+\contentsline {chapter}{\numberline {5}Conclusiones y trabajo futuro}{43}{chapter.5}%
+\contentsline {chapter}{\numberline {6}Análisis de impacto}{45}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Social}{45}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Medioambiental}{45}{section.6.2}%
+\contentsline {section}{\numberline {6.3}Económico}{46}{section.6.3}%
+\contentsline {section}{\numberline {6.4}Objetivos de Desarrollo Sostenible}{46}{section.6.4}%
+\contentsline {chapter}{Bibliografía}{49}{section*.14}%
+\contentsline {part}{Anexos}{55}{part*.16}%
+\contentsline {chapter}{\numberline {A}Resultados de los experimentos}{55}{appendix.A}%
+\contentsline {section}{\numberline {A.1}Caso real}{55}{appendix.A.1}%
+\contentsline {subsection}{\numberline {A.1.1}Conjunto de experimentos 1}{55}{subsection.A.1.1}%
+\contentsline {subsubsection}{Experimento 1}{55}{section*.17}%
+\contentsline {paragraph}{Resultados calibrados}{55}{section*.18}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{55}{figure.Alph1.1}%
+\contentsline {subsubsection}{Experimento 2}{57}{section*.20}%
+\contentsline {paragraph}{Resultados calibrados}{57}{section*.21}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{57}{figure.Alph1.2}%
+\contentsline {section}{\numberline {A.2}Caso sint\'etico}{58}{appendix.A.2}%
+\contentsline {subsection}{\numberline {A.2.1}Conjunto de experimentos 1}{58}{subsection.A.2.1}%
+\contentsline {subsubsection}{Experimento 1}{58}{section*.23}%
+\contentsline {paragraph}{Resultados calibrados}{58}{section*.24}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{58}{figure.Alph1.3}%
+\contentsline {subsubsection}{Experimento 2}{60}{section*.26}%
+\contentsline {paragraph}{Resultados calibrados}{60}{section*.27}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{60}{figure.Alph1.4}%
+\contentsline {subsection}{\numberline {A.2.2}Conjunto de experimentos 2}{62}{subsection.A.2.2}%
+\contentsline {subsubsection}{Experimento 1}{62}{section*.29}%
+\contentsline {paragraph}{Resultados calibrados}{62}{section*.30}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{62}{figure.Alph1.5}%
+\contentsline {subsubsection}{Experimento 2}{64}{section*.32}%
+\contentsline {paragraph}{Resultados calibrados}{64}{section*.33}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{64}{figure.Alph1.6}%
+\contentsline {subsection}{\numberline {A.2.3}Conjunto de experimentos 3}{66}{subsection.A.2.3}%
+\contentsline {subsubsection}{Experimento 1}{66}{section*.35}%
+\contentsline {paragraph}{Resultados calibrados}{66}{section*.36}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{66}{figure.Alph1.7}%
+\contentsline {subsubsection}{Experimento 2}{68}{section*.38}%
+\contentsline {paragraph}{Resultados calibrados}{68}{section*.39}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{68}{figure.Alph1.8}%
+\contentsline {subsection}{\numberline {A.2.4}Conjunto de experimentos 4}{70}{subsection.A.2.4}%
+\contentsline {subsubsection}{Experimento 1}{70}{section*.41}%
+\contentsline {paragraph}{Resultados calibrados}{70}{section*.42}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{70}{figure.Alph1.9}%
+\contentsline {subsubsection}{Experimento 2}{72}{section*.44}%
+\contentsline {paragraph}{Resultados calibrados}{72}{section*.45}%
+\contentsline {paragraph}{Evoluci\'on de la p\'erdida}{72}{figure.Alph1.10}%

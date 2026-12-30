@@ -1,0 +1,153 @@
+\chapter{Experimentación}
+\label{ch:Experiments}
+Teniendo ya completamente definido el modelo, se puede pasar a la parte principal del trabajo. El objetivo es analizar la posibilidad de recuperar los parámetros que definen el comportamiento del modelo a partir de datos agregados provenientes del mismo. Como ya se ha mencionado anteriormente, no se trata de simplemente obtener parámetros que reproduzcan los datos, si no de estudiar si la optimización por medio del gradiente puede llegar a reproducir los parámetros iniciales.
+
+Con este fin, se dividió la experimentación en dos partes: un primer análisis en un caso sintético sencillo, para ver el efecto que tiene la estocasticidad de diferentes parámetros sobre el resultado final; y una aplicación a datos reales obtenidos del Portal de Datos abiertos de la Comunidad de Madrid, con datos correspondientes a los trayectos realizados durante 2022 en el servicio de Bicimad. 
+
+Sobre los datos agregados en cada caso, se aplicaba la función de pérdida denominada mínimos cuadrados (o norma L2):
+\begin{displaymath}
+	L = mean(l_1,\dots,l_N), \quad
+	l_n = \left( x_n - y_n \right)^2
+\end{displaymath}
+donde \(x_n\) es la proporción de viajes entre una estación y otra en la simulación cuyos parámetros se están calibrando multiplicada por 100.000, y \(y_n\) es la proporción de viajes entre las dos mismas estaciones en los datos objetivo, también multiplicada por 100.000. Este cambio de escala se debe a que los valores de las proporciones por estación suelen estar en torno a valores de \(10^-3\) en el caso sencillo con solo 10 estaciones, y en torno a valores de \(10^-6\) en el caso real con 683 estaciones. Por tanto, para evitar posibles errores y aproximaciones debido a las limitaciones de la precisión de los números, se reescalan las proporciones antes de aplicarles la función de pérdida.
+
+Todos los resultados concretos de los experimentos se encuentran en el anexo \ref{ch:Annex_Results}.
+
+\section{Caso sintético}
+\label{sec:Experiments_Synth}
+Comenzando por el caso sintético, se definió una red de 10 estaciones, con 200 usuarios, 150 posibles viajes por paso, y 500 pasos por episodio. Se crearon cuatro conjuntos de experimentos distintos, cada uno con unos datos propios. Cada conjunto de experimentos tiene dos experimentos individuales, con su configuración del modelo propia.
+
+Para todos los experimentos que calibran el valor de los parámetros de probabilidades de tipo de viaje por grupo de edad, el valor objetivo y con el que se han creado los datos es el de la tabla \ref{tab:Experiments_Synth}.
+
+\begin{table}[]
+	\centering
+	\begin{tabular}{c|c|c|c|}
+		\hhline{~|-|-|-|}
+		& \cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 1} & \cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 2} & \cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 3} \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 0}} & 0.3                                            & 0.4                                            & 0.3                                            \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 1}} & 0.1                                            & 0.7                                            & 0.2                                            \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 2}} & 0.6                                            & 0.05                                           & 0.35                                           \\ \hline
+	\end{tabular}
+	\caption{Valor objetivo de probabilidades de tipo de viaje por grupo de edad}
+	\label{tab:Experiments_Synth}
+\end{table}
+
+\subsection{Conjunto de experimentos 1}
+\label{subsec:Experiments_Synth_1}
+Para el primer conjunto, los datos utilizados se generaron simulando 20 episodios del modelo con una sola población de usuarios y conjunto de parámetros para todos ellos, lo que asegura que no existe mucha variabilidad entre cada ejecución. Luego, estos datos han sido agregados para obtener una matriz de tamaño 3x10x10 con la proporción de viajes por tipo, estación de origen, y estación de destino.
+
+\subsubsection{Experimento 1}
+El primero de los experimentos analiza la capacidad del método de optimización por el gradiente para recuperar las probabilidades de cada tipo de viaje por cada grupo de edad, si se mantienen todos los parámetros menos ese iguales durante el proceso de calibración. Es decir, la configuración del modelo durante la generación de los datos y durante la calibración es idéntica, menos por la matriz que define las probabilidades antes mencionadas.
+
+Tras un proceso de calibración consistente en 200 epochs con un \textit{learning rate} de 0.1, todo esto repetido 5 veces para observar su variabilidad, se consiguió calibrar de manera casi perfecta los parámetros iniciales.
+
+Este comportamiento era de esperar, ya que todos los parámetros del modelo son idénticos al general los datos y al calibrar. Además, dado que la función de pérdida se calcula sobre datos que contienen la proporción por tipo de viaje, el proceso de calibración dispone de toda la información necesaria.
+
+
+\subsubsection{Experimento 2}
+El segundo experimento mantiene la misma configuración que el primero, pero agrega aún más los datos objetivo. En vez de evaluar la función de pérdida sobre una matriz de 3x10x10, utiliza solo una matriz de 10x10, con todos los viajes agrupados solo por origen y destino, sin conocer su tipo.
+
+El proceso de calibración es igual al anterior, y los resultados vuelven a ser muy cercanos a los parámetros iniciales. Parece que la ausencia de los tipos de viajes en la función de pérdida no perjudica los resultados, dado que el comportamiento de cada tipo de viaje es particular y diferente al resto, provocando que solo se puedan obtener los mismos resultados con los mismos parámetros.
+
+Dado que los grados de libertad de este conjunto de experimentos es bajo, ya que el único parámetro móvil es una matriz de 9 valores, restringidos a su vez por ser probabilidades, resulta lógico que la calibración haya sido exitosa. 
+
+\subsection{Conjunto de experimentos 2}
+\label{subsec:Experiments_Synth_2}
+Para el segundo conjunto, los datos utilizados se generaron simulando 100 episodios, en los que cada episodio tenía una población de usuarios distinta, y diferentes parámetros, siendo los únicos constantes la probabilidad de tipo de viaje por grupo de edad, y la proporción de cada grupo de edad. Además, para ambos experimentos se utilizó una lógica de agregación en la que los datos se reducían a una matriz de 10x10 de origen por destino, de igual manera que en el segundo experimento del caso anterior.
+
+\subsubsection{Experimento 1}
+Dado el éxito del conjunto de experimentos anterior, este experimento intenta ver si la calibración es generalizable dada cualquier configuración del resto de parámetros. Por tanto, para cada epoch de la calibración, los parámetros de la configuración se inicializan de manera aleatoria, menos la probabilidad de cada tipo de viaje, que es el parámetro que se intenta calibrar.
+
+Como se puede ver en las gráficas de la función de pérdida de este experimento, la calibración se vuelve muy inestable, debido a que la mayor parte de los parámetros es diferente a cada epoch. Por tanto, el modelo no es capaz de recuperar los parámetros iniciales, si no que extrae un solo vector de probabilidades para todos los grupos de edad. Esto se debe a que, al ser la proporción de grupos de edad en la población distinta a cada epoch, no puede depender de estos valores, por lo que tiende a un comportamiento generalizado para todos los usuarios.
+
+\subsubsection{Experimento 2}
+Tras los resultados del experimento anterior, el paso lógico era restringir la variabilidad del modelo para ver si mejoraba su capacidad de calibración. Por tanto, este caso utiliza la misma configuración para cada epoch de la calibración, siguiendo una metodología similar a la utilizada en el primer conjunto de experimentos.
+
+La restricción a un solo conjunto de parámetros durante la calibración mejora la estabilidad del proceso, pero sigue sin ser suficiente para recuperar los valores iniciales. En este experimento se puede observar una tendencia que será más relevante en el caso real: una sobredependencia en los viajes de tipo ``puntual''. El modelo sí que asigna diferentes probabilidades a cada grupo de edad, pero no siguen la misma tendencia que los originales. Además, parece haber una variabilidad bastante elevada entre las diferentes iteraciones del proceso, con al menos dos mínimos locales distintos.
+
+\subsection{Conjunto de experimentos 3}
+\label{subsec:Experiments_Synth_3}
+Para el tercer conjunto, los datos utilizados se generaron de la misma manera que en el caso anterior, pero se mantuvo la estructura de agregación de 3x10x10, con el fin de ver si más información referente a la proporción de cada tipo de viaje permitía un mejor ajuste de las probabilidades de dichos tipos.
+
+\subsubsection{Experimento 1}
+La idea tras este experimento es idéntica al primer experimento del caso anterior, permitiendo tanta variabilidad en el modelo a calibrar como la que se utilizó para generar los datos.
+
+Dado que este experimento es muy similar al primero del conjunto anterior, su similitud en resultados no es de extrañar. El problema de la homogeneización de las probabilidadddes vuelve a aparecer, dado que la proporción de grupos de edad vuelve a ser variable. Curiosamente, el valor que se asigna a todos los grupos de edad es similar al valor original asignado al grupo de edad 0, por lo que dado que este es un grupo común en la población, con una proporción del 35\%, no resulta descabellado que el modelo esté limitando la pérdida asumiendo que todos los usuarios son del mismo grupo de edad y distribuyendo los viajes de manera acorde.
+
+\subsubsection{Experimento 2}
+Al igual que en el conjunto anterior, tras los resultados del experimento anterior, el paso lógico era restringir la variabilidad del modelo para ver si mejoraba su capacidad de calibración.
+
+La estabilización al congelar los parámetros durante la calibración vuelve a suceder. Sin embargo, parece que añadir la información de la proporción por tipo de viaje ha eliminado la variedad de mínimos locales que aparecía en el conjunto de experimentos anterior. En este caso, todas las iteraciones devuelven resultados similares, aunque distanciados de los parámetros que se intentaban recuperar. Resulta destacable mencionar que las distribuciones de probabilidad que devuelve este experimento son bastante equilibradas, por lo que ningún viaje se prioriza de manera excesiva sobre otro.
+
+\subsection{Conjunto de experimentos 4}
+\label{subsec:Experiments_Synth_4}
+Para el último conjunto de experimentos, vistas las dificultades para calibrar la probabilidad de cada tipo de viaje al aumentar la variabilidad, se decidió intentar calibrar otro parámetro dadas las mismas condiciones en las que la calibración fue un éxito. Por tanto, se generó un conjunto de datos con 100 episodios, en los que para cada episodio todos los parámetros que definen el modelo eran idénticos. El parámetro que se intentó calibrar es las preferencias de cada usuario por cada estación, que es una matriz de 200x10, mucho mayor que la matriz de 3x3 que se calibraba en los casos anteriores.
+
+\subsubsection{Experimento 1}
+Durante la calibración, los parámetros del modelo se mantuvieron iguales para cada epoch, salvo el parámetro que se estaba calibrando, claro está. Se utilizaron tanto un \textit{learning rate} de 0.1 como uno de 0.5, pero en ambos casos los resultados fueron similares.
+
+Dado el aumento considerable de los grados de libertad de la calibración, no es sorprendente que se consiga reducir mucho la pérdida, pero los parámetros obtenidos disten en gran medida de los parámetros que se buscaba calibrar. En este caso se puede observar el problema de identificabilidad mencionado anteriormente. Dado un modelo, existen múltiples matrices de 200x10 que generan unos resultados similares, por lo que es muy complicado recuperar los valores deseados. Además, no hay una gran variabilidad en los resultados lo que indica que es probable que el mínimo encontrado sea global, y que salvo que se añadan limitaciones adicionales, ya sea al modelo o al proceso de calibración, sea imposible recuperar los parámetros que han generado los datos.
+
+\section{Caso real}
+\label{sec:Experiments_Real}
+Finalmente, se aplicó el modelo sobre datos reales de Bicimad. Estos datos están generados sobre una red de 683 estaciones, con 8385 bicicletas. Se decidió utilizar una población de 5000 usuarios por episodio, y 1000 viajes por paso. Estos valores estuvieron supeditados a limitaciones computacionales, especialmente en cuanto a capacidad de memoria, ya que el modelo debe calcular el flujo estimado para cada par de estación de origen y destino para cada usuario. Estas limitaciones también afectaron a los experimentos que se realizaron, ya que su tiempo de ejecución y posibilidad de fallo aumentó en gran medida en comparación con el caso sintético.
+
+Los datos utilizados provienen del archivo bicimad\_2022, que contiene los registros de todos los trayectos realizados con las bicicletas de este servicio agrupados por mes. Tras un análisis de los datos, se vio que aunque escasos, existen viajes que no se producen entre un par de estaciones. Esos viajes se descartaron, dada la naturaleza del modelo. Además, también se descartaron los viajes que durasen menos de tres minutos, ya que los datos contienen múltiples instancias de bicicletas desbloqueadas y vueltas a bloquear en la misma estación, que no constituyen viajes reales y no están contemplados por la lógica del modelo. Tras esa limpieza, se obtuvieron un total de 3,435,701 viajes válidos en 2022. A estos viajes se aplicó una agregación para obtener las proporciones de viajes por par de estaciones. En la figura \ref{fig:heatmapviajes} se puede ver una gráfica que representa la proporción de viajes normalizada entre las 100 primeras estaciones. Como se puede ver, la proporción es muy baja entre la mayoría de estaciones, pero existe una tendencia a que en la diagonal, que representa los viajes entre una estación y ella misma, exista una proporción notable.
+
+\begin{figure}
+	\centering
+	\includegraphics[width=0.7\linewidth]{heatmap_viajes}
+	\caption{Proporción de viajes entre estaciones normalizada. Solo se muestra una subsección que contiene las 100 primeras estaciones.}
+	\label{fig:heatmapviajes}
+\end{figure}
+
+
+\subsection{Experimento 1}
+\label{subsec:Experiments_Real_1}
+Para este conjunto de datos real, se decidió aplicar el caso más sencillo de experimentación. Para ello, se establecieron como parámetros a calibrar la probabilidad de tipo de viaje por edad, y dado que no se disponía de la proporción demográfica de los usuarios de bicimad, también la proporción de los grupos de edad. Durante la calibración se asumió que sólo existía un grupo de usuarios que se mantenía estable durante todo el proceso, y la popularidad de las estaciones se configuró en base a cuántos viajeros habían recibido ese año.
+
+La idea inicial era, al igual que en el caso sintético, hacer múltiples iteraciones del proceso de calibración para analizar su variabilidad. Sin embargo, dado el coste computacional del modelo con una red tan grande, no fue posible.
+
+Tras una calibración de 200 epochs, con un \textit{learning rate} de 0.1, los valores obtenidos fueron los presentes en la tabla \ref{tab:Experiments_Real_1_1}. Como se puede ver, el proceso ha acabado forzando toda la población a un solo grupo de edad, y dentro de ese grupo de edad ha definido que la mayor parte de los viajes sean puntuales. La interpretación más probable para este suceso es que, dado que los viajes de tipo ``puntual'' ofrecen la mayor libertad, y distribuyen en mayor medida la proporción de viajes a lo largo de toda la matriz, de cara a recrear los datos reales el modelo tiende a sólo utilizar este tipo de viajes. Además, dado que al final casi exclusivamente sólo se realiza un tipo de viaje, no tiene sentido calcular probabilidades distintas para cada grupo de edad, por lo que el modelo acaba teniendo un solo grupo para todos los usuarios. 
+
+Esto muestra que pese a ser el caso más sencillo, que era capaz de calibrar en el conjunto de datos sintéticos, al no conocer el comportamiento específico que generó los datos reales, el modelo puede no ser adecuado para ellos, o puede que se deban añadir restricciones en los posibles valores de los parámetros del modelo, o en la función de pérdida.
+
+\begin{table}[]
+	\centering
+	\begin{tabular}{cccc}
+		\hhline{~|-|-|-|}
+		\multicolumn{1}{c|}{}                                              & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 1}} & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 2}} & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 3}} \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 0}} & \multicolumn{1}{c|}{0.022215528}                                    & \multicolumn{1}{c|}{0.30559734}                                     & \multicolumn{1}{c|}{0.6721871}                                      \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 1}} & \multicolumn{1}{c|}{0.03259346}                                     & \multicolumn{1}{c|}{0.07768081}                                     & \multicolumn{1}{c|}{0.8897257}                                      \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 2}} & \multicolumn{1}{c|}{0.043212853}                                    & \multicolumn{1}{c|}{0.46923244}                                     & \multicolumn{1}{c|}{0.4875547}                                      \\ \hline
+		\multicolumn{1}{l}{}                                               & \multicolumn{1}{l}{}                                                & \multicolumn{1}{l}{}                                                & \multicolumn{1}{l}{}                                                \\ \hhline{~|-|-|-|}
+		\multicolumn{1}{l|}{}                                              & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 0}}   & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 1}}   & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 2}}   \\ \cline{2-4} 
+		\multicolumn{1}{l|}{}                                              & \multicolumn{1}{c|}{{\color[HTML]{333333} 0.03420424}}              & \multicolumn{1}{c|}{0.95510790}                                     & \multicolumn{1}{c|}{0.01068784}                                     \\ \cline{2-4} 
+	\end{tabular}
+	\caption{Resultados del Experimento 1 del Caso Real}
+	\label{tab:Experiments_Real_1_1}
+\end{table}
+
+\subsection{Experimento 2}
+\label{subsec:Experiments_Real_2}
+Siguiendo los resultados obtenidos en el experimento anterior, el siguiente concepto que se probó fue a añadir información geográfica al proceso de calibración, con el fin de ver si mejoraba los resultados. Para ello, tomando como referencia las posiciones geográficas de las estaciones, se creó una matriz de pesos que se aplicó sobre la función de pérdida. Esta matriz da un peso mayor a aquellos pares de estaciones que se encuentran más cerca. De esta forma se buscaba potenciar el impacto de los viajes de tipo ``paseo'' sobre la proporción final, al igual que se daba menos importancia a fallar en aquellos pares de estaciones muy lejanos, asumiendo que este tipo de viajes es menos probable en la vida real.
+
+Al igual que en el caso anterior, solo se pudo realizar una iteración del proceso de calibración, con 75 epochs y un \textit{learning rate} de 0.1. Los resultados se pueden ver en la tabla \ref{tab:Experiments_Real_2_1}.
+
+Pese a la introducción de este factor de regulación de la función de pérdida, los resultados son prácticamente idénticos a los del primer experimento. Esto puede deberse a que la información de la distancia entre estaciones no es suficiente para remediar la tendencia a distribuir los viajes, dado que la pérdida se aplica sobre una matriz de 683x683. Es posible que una política de pesos más estricta, o basada en otra lógica, consiguiera cambiar los resultados.
+	
+\begin{table}[]
+	\centering
+	\begin{tabular}{cccc}
+		\hhline{~|-|-|-|}
+		\multicolumn{1}{c|}{}                                              & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 1}} & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 2}} & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Tipo de viaje 3}} \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 0}} & \multicolumn{1}{c|}{0.04405078}                                    & \multicolumn{1}{c|}{0.38796794}                                     & \multicolumn{1}{c|}{0.56798124}                                      \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 1}} & \multicolumn{1}{c|}{0.017986193}                                     & \multicolumn{1}{c|}{0.14476517}                                     & \multicolumn{1}{c|}{0.8372487}                                      \\ \hline
+		\multicolumn{1}{|c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 2}} & \multicolumn{1}{c|}{0.061354406}                                    & \multicolumn{1}{c|}{0.4564647}                                     & \multicolumn{1}{c|}{0.48218083}                                      \\ \hline
+		\multicolumn{1}{l}{}                                               & \multicolumn{1}{l}{}                                                & \multicolumn{1}{l}{}                                                & \multicolumn{1}{l}{}                                                \\ \hhline{~|-|-|-|}
+		\multicolumn{1}{l|}{}                                              & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 0}}   & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 1}}   & \multicolumn{1}{c|}{\cellcolor[HTML]{C0C0C0}\textbf{Grupo de edad 2}}   \\ \cline{2-4} 
+		\multicolumn{1}{l|}{}                                              & \multicolumn{1}{c|}{{\color[HTML]{333333} 0.05204398}}              & \multicolumn{1}{c|}{0.9217276}                                     & \multicolumn{1}{c|}{0.026228461}                                     \\ \cline{2-4} 
+	\end{tabular}
+	\caption{Resultados del Experimento 2 del Caso Real}
+	\label{tab:Experiments_Real_2_1}
+\end{table}

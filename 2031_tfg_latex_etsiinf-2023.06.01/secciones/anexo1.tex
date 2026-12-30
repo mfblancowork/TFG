@@ -1,0 +1,198 @@
+\chapter{Resultados de los experimentos}
+\label{ch:Annex_Results}
+
+Se incluyen los resultados guardados para cada experimento. Las tablas de
+calibraci\'on reproducen los ficheros CSV de salida; cada ejecuci\'on se
+identifica mediante su n\'umero de run. Las figuras muestran la evoluci\'on
+de la p\'erdida durante la calibraci\'on.
+
+\newcommand{\calibrationTable}[2]{%
+  \par\medskip\noindent\textbf{Run #1}\par
+  \begin{center}\scriptsize\csvautotabular[respect underscore]{\detokenize{#2}}\end{center}}
+
+\newcommand{\travelTables}[1]{%
+  \calibrationTable{0}{#1/calibrated_travel_type_probabilities0.csv}
+  \calibrationTable{1}{#1/calibrated_travel_type_probabilities1.csv}
+  \calibrationTable{2}{#1/calibrated_travel_type_probabilities2.csv}
+  \calibrationTable{3}{#1/calibrated_travel_type_probabilities3.csv}
+  \calibrationTable{4}{#1/calibrated_travel_type_probabilities4.csv}}
+
+\newcommand{\lossPlot}[2]{%
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{#1}\\
+    {\small Run #2}
+  \end{minipage}}
+
+\newcommand{\syntheticLossFigures}[1]{%
+  \begin{figure}[htbp]
+    \centering
+    \lossPlot{#1/loss_evolution_run_0.png}{0}\hfill
+    \lossPlot{#1/loss_evolution_run_1.png}{1}
+    \par\medskip
+    \lossPlot{#1/loss_evolution_run_2.png}{2}\hfill
+    \lossPlot{#1/loss_evolution_run_3.png}{3}
+    \par\medskip
+    \lossPlot{#1/loss_evolution_run_4.png}{4}
+    \caption{Evoluci\'on de la p\'erdida para los runs 0--4.}
+  \end{figure}}
+
+\section{Caso real}
+\subsection{Conjunto de experimentos 1}
+
+\subsubsection{Experimento 1}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.1 y 200 \'epocas. Se calibran aleatoriamente \path{type_of_travel_logits} y \path{age_group_prob}; el resto de
+par\'ametros se mantiene fijo. La configuraci\'on usa CPU, 20 episodios de
+200 pasos, 3 subpasos, 683 estaciones, 8385 bicicletas y 5000 usuarios. La
+p\'erdida se calcula sobre las proporciones de viaje por tipo y par origen-destino.
+
+\paragraph{Resultados calibrados}
+\calibrationTable{0}{../real_case/experiment_set_1/experiment_1/calibrated_travel_type_probabilities0.csv}
+\calibrationTable{0}{../real_case/experiment_set_1/experiment_1/calibrated_age_group_probabilities0.csv}
+
+\paragraph{Evoluci\'on de la p\'erdida}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.78\textwidth]{../real_case/experiment_set_1/experiment_1/loss_evolution_run_0.png}
+  \caption{Caso real, conjunto 1, experimento 1, run 0.}
+\end{figure}
+
+\clearpage
+\subsubsection{Experimento 2}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.1 y 75 \'epocas. Se calibran aleatoriamente
+\path{type_of_travel_logits} y \path{age_group_prob}; el resto de
+par\'ametros se mantiene fijo. La configuraci\'on usa CPU, 20 episodios de
+200 pasos, 3 subpasos, 683 estaciones, 8385 bicicletas y 5000 usuarios. La
+p\'erdida usa las proporciones de viaje totales por par origen-destino y una matriz de
+distancias normalizadas para ponderarlos.
+
+\paragraph{Resultados calibrados}
+\calibrationTable{0}{../real_case/experiment_set_1/experiment_2/calibrated_travel_type_probabilities0.csv}
+\calibrationTable{0}{../real_case/experiment_set_1/experiment_2/calibrated_age_group_probabilities0.csv}
+
+\paragraph{Evoluci\'on de la p\'erdida}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.78\textwidth]{../real_case/experiment_set_1/experiment_2/loss_evolution_run_0.png}
+  \caption{Caso real, conjunto 1, experimento 2, run 0.}
+\end{figure}
+
+\clearpage
+\section{Caso sint\'etico}
+
+\subsection{Conjunto de experimentos 1}
+\subsubsection{Experimento 1}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.1 y 200 \'epocas.
+Se calibra \path{type_of_travel_logits} con inicializaci\'on aleatoria;
+los par\'ametros de los usuarios permanecen fijos. La configuraci\'on usa
+CPU, 20 episodios de 200 pasos, 3 subpasos, 10 estaciones, 80 bicicletas y
+200 usuarios. La p\'erdida compara las proporciones de viaje por tipo y par
+origen-destino (matriz 3x10x10).
+
+\paragraph{Resultados calibrados}
+\travelTables{../synthetic/experiment_set_1/experiment_1}
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_1/experiment_1}
+
+\clearpage
+\subsubsection{Experimento 2}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.1 y 200 \'epocas.
+Se calibra \path{type_of_travel_logits} con inicializaci\'on aleatoria;
+los par\'ametros de los usuarios permanecen fijos. La configuraci\'on usa
+CPU, 20 episodios de 200 pasos, 3 subpasos, 10 estaciones, 80 bicicletas y
+200 usuarios. La p\'erdida compara las proporciones de viaje por par
+origen-destino (matriz 10x10).
+
+\paragraph{Resultados calibrados}
+\travelTables{../synthetic/experiment_set_1/experiment_2}
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_1/experiment_2}
+
+\clearpage
+\subsection{Conjunto de experimentos 2}
+\subsubsection{Experimento 1}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.3 y 400 \'epocas.
+Se calibra \path{type_of_travel_logits} con inicializaci\'on aleatoria;
+los par\'ametros de usuario se aleatorizan en cada run. La configuraci\'on
+usa CPU, 100 episodios de 500 pasos, 3 subpasos, 10 estaciones, 80
+bicicletas y 200 usuarios. La p\'erdida compara las proporciones de viaje por par
+origen-destino (matriz 10x10).
+
+\paragraph{Resultados calibrados}
+\travelTables{../synthetic/experiment_set_2/experiment_1}
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_2/experiment_1}
+
+\clearpage
+\subsubsection{Experimento 2}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.3 y 400 \'epocas
+(seg\'un las curvas de p\'erdida). Se calibra
+\path{type_of_travel_logits} con inicializaci\'on aleatoria; los dem\'as
+par\'ametros se mantienen fijos. La configuraci\'on usa CPU, 20 episodios
+de 200 pasos, 3 subpasos, 10 estaciones, 80 bicicletas y 200 usuarios. La
+p\'erdida compara las proporciones de viaje totales por par origen-destino (matriz 10x10).
+
+\paragraph{Resultados calibrados}
+\travelTables{../synthetic/experiment_set_2/experiment_2}
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_2/experiment_2}
+
+\clearpage
+\subsection{Conjunto de experimentos 3}
+\subsubsection{Experimento 1}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.15 y 400 \'epocas.
+Se calibra \path{type_of_travel_logits} con inicializaci\'on aleatoria;
+los par\'ametros de usuario se aleatorizan en cada run. La configuraci\'on
+usa CPU, 100 episodios de 500 pasos, 3 subpasos, 10 estaciones, 80
+bicicletas y 200 usuarios. La p\'erdida compara las proporciones de viaje por tipo y par
+origen-destino (matriz 3x10x10).
+
+\paragraph{Resultados calibrados}
+\travelTables{../synthetic/experiment_set_3/experiment_1}
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_3/experiment_1}
+
+\clearpage
+\subsubsection{Experimento 2}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.3 y 400 \'epocas
+(seg\'un las curvas de p\'erdida). Se calibra
+\path{type_of_travel_logits} con inicializaci\'on aleatoria; los dem\'as
+par\'ametros se mantienen fijos. La configuraci\'on usa CPU, 20 episodios
+de 500 pasos, 3 subpasos, 10 estaciones, 80 bicicletas y 200 usuarios. La
+p\'erdida compara las proporciones de viaje totales por par origen-destino (matriz 10x10).
+
+\paragraph{Resultados calibrados}
+\travelTables{../synthetic/experiment_set_3/experiment_2}
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_3/experiment_2}
+
+\clearpage
+\subsection{Conjunto de experimentos 4}
+\subsubsection{Experimento 1}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.1 y 200 \'epocas.
+Se calibra \path{user_pref} con inicializaci\'on aleatoria; el resto de
+par\'ametros de usuario se mantiene fijo entre runs. La configuraci\'on usa
+CPU, 100 episodios de 500 pasos, 3 subpasos, 10 estaciones, 80 bicicletas y
+200 usuarios. La p\'erdida compara las proporciones de viaje por par origen-destino
+(matriz 10x10).
+
+\paragraph{Resultados calibrados}
+Se omiten las matrices de preferencias calibradas; los ficheros CSV
+originales se conservan en el repositorio.
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_4/experiment_1}
+
+\clearpage
+\subsubsection{Experimento 2}
+\textbf{Hiperpar\'ametros:} Adam, tasa de aprendizaje 0.5 y 200 \'epocas
+(seg\'un las curvas de p\'erdida). Se calibra \path{user_pref} con
+inicializaci\'on aleatoria; los dem\'as par\'ametros se mantienen fijos. La
+configuraci\'on usa CPU, 100 episodios de 500 pasos, 3 subpasos, 10
+estaciones, 80 bicicletas y 200 usuarios. La p\'erdida compara las proporciones de viaje
+por par origen-destino (matriz 10x10).
+
+\paragraph{Resultados calibrados}
+Se omiten las matrices de preferencias calibradas; los ficheros CSV
+originales se conservan en el repositorio.
+\paragraph{Evoluci\'on de la p\'erdida}
+\syntheticLossFigures{../synthetic/experiment_set_4/experiment_2}

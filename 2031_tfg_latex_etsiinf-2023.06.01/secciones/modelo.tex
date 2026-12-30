@@ -1,0 +1,384 @@
+\chapter{Definición del modelo}
+\label{ch:Model}
+En este capítulo se va a describir el modelo que se ha definido. Este modelo representa un sistema de alquiler de bicicletas mediante un ABM implementado mediante PyTorch y AgentTorch. El objetivo es simular la evolución de la distribución de usuarios y bicicletas en las diferentes estaciones, la oferta de bicicletas en cada estación, y la demanda de viajes entre cada estación a partir de los viajes individuales.
+
+El modelo tiene un acercamiento híbrido. Esto significa que modela características heterogéneas para cada usuario, pero en vez de tratar cada viaje como un evento independiente, el modelo maneja un flujo de viajes esperados y probabilidades continuas entre las diferentes estaciones, para poder ser diferenciable.
+
+Como recordatorio, un modelo basado en agentes se puede formalizar de la siguiente manera:
+\begin{displaymath}
+	\mathbf{S}^{t+1}
+	=
+	\mathcal{F}_{\theta}
+	\left(
+	\mathbf{S}^{t},
+	\mathbf{A}^{t}
+	\right)
+\end{displaymath}
+Donde \(\mathbf{S}^{t}\) representa el estado del modelo en el paso \(t\), \(\mathbf{A}^{t}\) representa las acciones que van a realizar los agentes, \(\theta\) denota los parámetros que determinan dichas acciones, y \(\mathcal{F}_{\theta}\) representa la función de transición responsable de la evolución del sistema. En este caso el estado estaría compuesto por la posición de los agentes y las bicicletas, las acciones de los agentes serían el número de trayectos de cada estación a cada estación, y la función de transición sería la actualización de la cantidad de bicicletas en cada estación y la posición de los agentes.
+
+
+\section{Componentes del modelo y representación de un estado}
+\label{sec:Model_Components}
+Es conveniente definir en primer lugar los elementos que conforman el modelo, y cómo se ha decidido definir el estado del sistema. La estructura general toma inspiración del modelo desarrollado por Mitomi et al. \cite{mitomi2025}, representando las diferentes estaciones como el principal objeto del entorno, las bicicletas como una propiedad de las estaciones, y los usuarios como agentes que deciden alquilar las bicicletas.
+
+\subsection{Agentes: Usuarios}
+\label{subsec:Model_Components_Users}
+El único agente que se ha definido en el modelo son los usuarios. Cada usuario está definido por una serie de parámetros que definen su comportamiento a la hora de alquilar una bicicleta.
+Los principales atributos son:
+\begin{itemize}
+	\item \textbf{Grupo de edad:} define la probabilidad de realizar un viaje de determinado tipo.
+	\item \textbf{Casa:} representa la estación más cercana a su casa.
+	\item \textbf{Trabajo:} representa la estación más cercana a su trabajo (o similar).
+	\item \textbf{Preferencias:} establece los gustos de cada usuario con respecto a qué estación es más probable que vaya.
+	\item \textbf{Desplazamiento anterior:} representa la historia de viajes de tipo ``desplazamiento'' que ha hecho el usuario.
+	\item \textbf{Actividad de viaje:} muestra la participación esperada del usuario en este paso.
+\end{itemize}
+Junto con estas, cada agente está definido además por una distribución de probabilidad que modeliza dónde se encuentra en un determinado paso. Esta distribución para un usuario \(i\) en el paso \(t\) se define como:
+\begin{displaymath}
+	\mathbf{P}_i^t =
+	\left[
+	P_{i,1}^t,
+	P_{i,2}^t,
+	\ldots,
+	P_{i,N_s}^t
+	\right]
+\end{displaymath}
+Donde \(P_{i,s}^t\) representa la probabilidad estimada del usuario \(i\) de estar en la estación \(s\). De esta forma, en vez de tener que definir una distribución discreta de estaciones para cada usuario, se puede representar una estimación de la ubicación, permitiendo no modelizar viajes concretos entre estaciones, si no utilizar dinámicas inherentemente diferenciables.
+
+\subsection{Estaciones como objetos}
+\label{subsec:Model_Components_Stations}
+El único objeto que se ha definido en el modelo son las estaciones. Los agentes interactúan con las estaciones al transportar bicicletas de una a otra. Los dos principales parámetros que definen a las estaciones son su popularidad, que determina cómo de probable es que un viaje la tenga como destino; y su inventario de bicicletas, que regula cuántos viajes se pueden hacer desde ella en un determinado paso.
+
+En el caso real, además, tienen un atributo que es su geolocalización, que permite calcular distancias entre las diferentes estaciones.
+
+\subsection{El entorno}
+\label{subsec:Model_Components_Environment}
+Como se puede ver, la definición completa del entorno se puede representar como:
+\begin{displaymath}
+	\mathbf{S}^t =
+	\left(
+	\mathbf{P}^t,
+	\mathbf{B}^t,
+	\mathbf{C}^t,
+	\mathbf{T}^t
+	\right)
+\end{displaymath}
+donde \(\mathbf{P}^t\) es la matriz de probabilidad de que cada usuario esté en cada estación, \(\mathbf{B}^t\) es el vector de inventario de bicicletas de las estaciones, \(\mathbf{C}^t\) es la distribución de ``desplazamientos'' anteriores, y \(\mathbf{T}^t\) es la matriz acumulada de viajes.
+
+El estado evoluciona a cada paso modificando la distribución de ubicación de los usuarios, la cantidad de bicicletas por estación, los viajes de tipo ``desplazamiento'' del paso anterior, y acumulando los viajes esperados de todos los pasos anteriores, para poder sacar el gradiente en base a ellos.
+
+\section{Funcionamiento de la simulación}
+\label{sec:Model_Steps}
+Una vez vistos los elementos de la simulación, el siguiente paso es comprender las dinámicas que controlan su funcionamiento. Cada paso del modelo está dividido en tres elementos, a rasgos generales.
+
+\subsection{Modelización de comportamiento}
+\label{subsec:Model_Steps_Behaviour}
+El primer paso es determinar el comportamiento de los usuarios, es decir, cómo de probable es que un usuario concreto decida viajar en este paso, y qué tipo de viaje realizaría.
+
+En un primer lugar, se estima la probabilidad de viajar de los usuarios. Dada una población con \(N_u\) número de usuarios, y \(N_t\) número de oportunidades de viaje, si asumimos que para cada una de esas oportunidades se escoge un usuario al azar de manera uniforme, la probabilidad de no ser seleccionado es de:
+\begin{displaymath}
+	P(\text{no seleccionado}) =
+	\left(1-\frac{1}{N_u}\right)^{N_t}
+\end{displaymath}
+y por tanto, la probabilidad de ser seleccionado al menos una vez es:
+\begin{displaymath}
+	\boxed{
+		a_i =
+		1-\left(1-\frac{1}{N_u}\right)^{N_t}
+	}
+\end{displaymath}
+Esta probabilidad luego se distribuye de manera uniforme sobre todos los usuarios. De esta forma se puede modelizar la participación esperada de cada usuario, sin la necesidad de calcular cada viaje de manera individual. Gracias a esta definición, se evita la variabilidad introducida por la estocasticidad dada por una selección discreta de usuarios. Este factor se utiliza de manera multiplicativa para el cálculo de los viajes esperados en este paso. Es importante destacar que esta probabilidad representa viajar al menos una vez en un determinado paso, pero el modelo no contempla múltiples viajes por usuario en un mismo paso temporal.
+
+Una vez que se ha determinado la actividad esperada por usuario, se determina la probabilidad de tipo de viaje que va a realizar cada uno. El modelo considera tres tipos de viaje distintos:
+\begin{itemize}
+	\item \textbf{Paseos:} viajes con el mismo origen y destino, con el único objetivo de disfrutar.
+	\item \textbf{Desplazamientos:} viajes con el trabajo o la casa del usuario como destino.
+	\item \textbf{Viajes puntuales:} viajes con cualquier origen y destino, determinados por las preferencias del usuario y la popularidad de las estaciones.
+\end{itemize}
+Cada uno de estos tipos de viaje tiene diferentes normas para elegir el destino, por lo que afectan de manera distinta al flujo de bicicletas del sistema. La probabilidad de elegir un tipo de viaje depende de la edad del usuarios. De esta forma el modelo consigue representar patrones de movilidad heterogénea entre los diferentes grupos de edad. Por ejemplo, un adulto es más probable que haga un viaje de tipo ``desplazamiento'' a su trabajo que un jubilado.
+
+Tras obtener la probabilidad de cada tipo de viaje por cada grupo de edad, y la actividad esperada por usuario, se hace un balance en función de la proporción demográfica esperada. Si \(q_g\) representa la proporción esperada de individuos del grupo de edad \(g\), y
+\begin{displaymath}
+	f_g =
+	\frac{N_g}{N_u}
+\end{displaymath}
+representa la distribución real entre los usuarios de la población que tiene el modelo, el factor de corrección demográfico se define como:
+\begin{displaymath}
+	w_g =
+	\frac{q_g}{f_g}
+\end{displaymath}
+Este factor regula la contribución de cada grupo de edad en función de la proporción de ese grupo que debería haber. Su principal utilidad es permitir que esta proporción sea usada como parámetro a calibrar sin necesidad de crear una población nueva en cada paso del proceso.
+
+El peso final de cada usuario \(i\) por cada categoría \(k\) es el siguiente:
+\begin{displaymath}
+	\boxed{
+		W_{i,k} =
+		a_i p_{g(i),k} w_{g(i)}
+	}
+\end{displaymath}
+donde \(g(i)\) determina el grupo de edad del usuario \(i\).
+
+Cabe destacar que los valores que se obtienen de este paso con contribuciones esperadas, no probabilidades normalizadas, por lo que sus valores pueden no sumar uno. Dado que el modelo trabaja con flujos estimados y no probabilidades, no se debe tratar a los pesos obtenidos como tal.
+
+\subsection{Dinámicas de alquiler y selección de destino}
+\label{subsec:Model_Steps_Travel}
+Tras determinar las aportaciones de cada usuario a cada tipo de viaje, el siguiente paso es calcular la demanda total por cada estación, y ver cuánta se puede cumplir.
+
+La actividad total de un usuario se calcula agregando sus actividades estimadas por tipo de viaje. Si notamos \(C_i^t\) como la masa asociada a los viajes de tipo ``desplazamiento'' anteriores del usuario \(i\), la actividad agregada del usuario se calcula de la siguiente manera:
+\begin{displaymath}
+	D_i^t =
+	W_{i,0}
+	+
+	W_{i,1}C_i^t
+	+
+	W_{i,2}
+\end{displaymath}
+donde cada índice representa uno de los tipos de viaje anteriormente definidos.
+
+Por tanto, la demanda total de una estación concreta \(s\) se define como:
+\begin{displaymath}
+	\boxed{
+		D_s^t =
+		\sum_{i=1}^{N_u}
+		P_{i,s}^t D_i^t
+	}
+\end{displaymath}
+donde \(P_{i,s}^t\) es la distribución de probabilidad que representa la ubicación esperada del usuario \(i\). De esta forma la actividad de un usuario concreto se distribuye entre todas las estaciones en las que es posible que esté en este paso de la simulación.
+
+Una vez que se ha obtenido la demanda de cada estación, se calcula la proporción de la misma que el inventario de bicicletas permite que se realice. Para mantener diferenciabilidad, se ha definido una función de aceptación suave basada en la función exponencial. Esta es su formulación:
+\begin{displaymath}
+	\alpha_s^t =
+	1-\exp\left(
+	-\frac{B_s^t}{D_s^t}
+	\right)
+\end{displaymath}
+donde \(B_s^t\) es el inventario de bicicletas de la determinada estación. Cuanto menor es la oferta en función de la demanda, más se acerca la función a cero, y cuanto mayor es esa relación, más cercana es la función a uno. En la figura \ref{fig:funcionaceptacion} se puede ver cómo actúa esta función al cambiar el valor de la proporción.
+\begin{figure}
+	\centering
+	\includegraphics[width=0.7\linewidth]{funcion_aceptacion}
+	\caption{Función de aceptación de la demanda}
+	\label{fig:funcionaceptacion}
+\end{figure}
+
+Por tanto, la contribución aceptada de un usuario \(i\) en una estación \(s\) es:
+\begin{displaymath}
+	O_{i,s}^t =
+	P_{i,s}^t \alpha_s^t
+\end{displaymath}
+
+Este factor se aplica de igual manera a todos los tipos de viaje, ninguno tiene prioridad sobre el resto. Un detalle que es importante destacar es que esta restricción permite que el modelo siga siendo diferenciable y el paso de los gradientes, pero no asegura que el número de trayectos que se aceptan desde una estación sea estrictamente menor que el número de bicicletas disponibles.
+
+Tras obtener la cantidad de trayectos aceptados, se puede calcular las salidas esperadas de cada tipo por estación. Para viajes de tipo ``paseo'':
+\begin{displaymath}
+	L_{i,s}^t =
+	O_{i,s}^t W_{i,0}
+\end{displaymath}
+Para viajes de tipo ``desplazamiento'':
+\begin{displaymath}
+	C_{i,s}^{\text{flow},t} =
+	O_{i,s}^t W_{i,1} C_i^t
+\end{displaymath}
+Para viajes de tipo ``puntual'':
+\begin{displaymath}
+	Q_{i,s}^t =
+	O_{i,s}^t W_{i,2}
+\end{displaymath}
+Estos valores posteriormente deben distribuirse en función de los destinos, por lo que resulta interesante ver cómo se define el destino para cada tipo de viaje.
+
+\subsubsection{Elección de destino para ``paseo''}
+\label{subsubsec:Model_Steps_Travel_Leisure}
+El tipo de viaje ``paseo'' no necesita una lógica de destino, ya que se refiere a viajes que se realizan desde una estación a ella misma. Por tanto, todo el peso asociado a este tipo de viaje se asigna directamente al trayecto entre la estación y sí misma, aunque ese cálculo se describirá en la sección \ref{subsec:Model_Steps_Transition}.
+
+\subsubsection{Elección de destino para ``desplazamientos''}
+\label{subsubsec:Model_Steps_Travel_Commute}
+El tipo de viaje ``desplazamiento'' es el que tiene la lógica más compleja de destino, pese a solo tener dos posibles: el trabajo del usuario, o su casa. Se utiliza el valor del peso anterior asignado a desplazamientos hacia el trabajo del usuario para discernir si el trayecto actual debe dirigirse hacia la casa o el trabajo. La proporción de desplazamiento hacia el trabajo se calcula como:
+\begin{displaymath}
+	P_{i,s}^{\text{trabajo},t}
+	=
+	\max\left(
+	C_i^{\text{flow},t}-E_i^t,
+	0
+	\right)
+	M_{i,s}
+\end{displaymath}
+donde \(E_i^t\) es la proporción de desplazamientos anteriores que se dirigieron hacia el trabajo, y \(M_{i,s}\) es una máscara que sólo permite que haya masa en las estaciones de casa y del trabajo.
+
+Una vez obtenida esta proporción, la cantidad de flujo dirigido hacia el trabajo se calcula como:
+\begin{displaymath}
+	F_{i,s}^{\text{trabajo},t}
+	=
+	O_{i,s}^t
+	W_{i,1}
+	P_{i,s}^{\text{trabajo},t}
+\end{displaymath}
+y la cantidad de flujo dirigida hacia la casa se calcula como:
+\begin{displaymath}
+	F_{i,s}^{\text{casa},t}
+	=
+	O_{i,s}^t
+	W_{i,1}
+	\left(
+	C_i^{\text{flow},t}-P_{i,s}^{\text{trabajo},t}
+	\right)
+\end{displaymath}
+De esta forma, se introduce una cierta dependencia temporal, por la que un usuario, dado que ya haya realizado un desplazamiento a su trabajo, el siguiente desplazamiento es más probable que sea hacia su casa. Así se representa un pequeño ciclo, aunque no es una representación estricta de un horario laboral ni ninguna clase de sistema similar, ya que la existencia de un viaje de tipo ``desplazamiento'' al trabajo no asegura que vaya a existir un viaje de vuelta a casa.
+
+Finalmente, es una cuestión de agregar el flujo de llegada por estación para obtener \(A_{i,s}^{\text{desplazamiento},t}\).
+
+\subsubsection{Elección de destino para ``puntual''}
+\label{subsubsec:Model_Steps_Travel_Punctual}
+la lógica que rige la selección de destino para este tipo de viajes se basa en dos parámetros: la matriz de preferencia por estación de los usuarios, y la popularidad inherente de cada estación. Para cada usuario \(i\) y cada estación \(s\), su puntuación como destino es:
+\begin{displaymath}
+	Z_{i,s} =
+	R_{i,s}+V_s
+\end{displaymath}
+donde \(R_{i,s}\) es la preferencia individual de cada usuario y \(V_s\) es la popularidad de cada estación. Una vez que se han obtenido esos valores, se convierten en probabilidades utilizando la función Softmax:
+\begin{displaymath}
+	\pi_{i,s} =
+	\frac{\exp(Z_{i,s})}
+	{\sum_{j=1}^{N_s}\exp(Z_{i,j})}
+\end{displaymath}
+y finalmente, se calcula el flujo de llegadas en una estación concreta como:
+\begin{displaymath}
+	A_{i,s}^{\text{puntual},t}
+	=
+	\pi_{i,s}
+	\sum_{j=1}^{N_s} Q_{i,j}^t
+\end{displaymath}
+De esta forma, se obtiene el flujo de llegadas puntuales para cada estación de manera computacionalmente simple y diferenciable, Sin embargo, esta lógica no tiene en cuenta ni la distancia entre estaciones, ni el tiempo que se tarda en llegar de una a otra.
+
+\subsection{Evolución del sistema y transición entre estados}
+\label{subsec:Model_Steps_Transition}
+Una vez obtenidos los flujos de salida de cada estación, y los flujos de llegada, el único paso restante es la actualización del estado y transición al siguiente paso.
+
+La distribución de localización de cada usuario se actualiza siguiendo la siguiente fórmula por cada usuario \(i\) y cada estación \(s\):
+\begin{displaymath}
+	\boxed{
+		P_{i,s}^{t+1}
+		=
+		P_{i,s}^t
+		-
+		C_{i,s}^{\text{flow},t}
+		-
+		Q_{i,s}^t
+		+
+		A_{i,s}^{\text{desplazamiento},t}
+		+
+		A_{i,s}^{\text{puntual},t}
+	}
+\end{displaymath}
+Se resta de su probabilidad la masa que inicia un viaje en esa estación, y se suma la masa que termina un viaje en esa estación. Dado que los viajes de tipo ``paseo'' no cambian de estación, no tiene sentido sumar y restar el mismo valor, por lo que no contribuyen a la modificación de la distribución de los usuarios.
+
+Tras esto, se actualiza la memoria de desplazamiento de los usuarios siguiendo la formulación de:
+\begin{displaymath}
+	\mathbf{C}_i^{t+1}
+	=
+	\mathbf{C}_i^t
+	\left(
+	1-m_i^t
+	\right)
+	+
+	\mathbf{A}_i^{\text{desplazamiento},t}
+\end{displaymath}
+donde:
+\begin{displaymath}
+	m_i^t =
+	\sum_s A_{i,s}^{\text{desplazamiento},t}
+\end{displaymath}
+De esta forma se combina la memoria ya existente de los desplazamientos anteriores con la información de este paso temporal.
+
+También se debe actualizar el inventario de bicicletas de las estaciones, agregando todas las salidas producidas en cada esatción, y todas las llegadas en esa misma estación:
+\begin{displaymath}
+	B_s^{t+1}
+	=
+	\max\left(
+	0,
+	B_s^t-O_s^t+I_s^t
+	\right)
+\end{displaymath}
+donde:
+\begin{displaymath}
+	O_s^t =
+	\sum_i \sum_k F_{i,s,k}^{\text{salidas},t}
+\end{displaymath}
+y:
+\begin{displaymath}
+	I_s^t =
+	\sum_i \sum_k F_{i,s,k}^{\text{llegadas},t}
+\end{displaymath}
+representan el flujo total de bicicletas en el paso \(t\).
+
+Un detalle que se debe tener en cuenta es que, dado que los viajes están determinados por flujos, los valores de inventario de bicicletas pueden no ser enteros, y no representan un número exacto de bicicletas presentes en una estación, si no el volumen esperado.
+
+El último paso del modelo es la acumulación de los viajes del paso \(t\) al total. El tensor que contiene esta cuenta se representa como:
+\begin{displaymath}
+	\mathbf{T}^t
+	\in
+	\mathbb{R}^{3\times N_s\times N_s}
+\end{displaymath}
+donde la primera dimensión representa los tipos de viaje, y las otras dos las estaciones de origen y de destino. Este tensor se actualiza siguiendo la fórmula:
+\begin{displaymath}
+	\boxed{
+		\mathbf{T}^{t+1}
+		=
+		\mathbf{T}^{t}
+		+
+		\Delta\mathbf{T}^{t}
+	}
+\end{displaymath}
+donde \(\Delta\mathbf{T}^{t}\) contiene los flujos de viaje esperados producidos durante el paso \(t\). Al contener el tensor un conjunto agregado de flujos estimados de viajes entre estaciones, se puede entender (una vez normalizado) como la proporción de viajes totales esperados entre cada estación por cada tipo, permitiendo de esta forma su análisis y comparación con datos agregados provenientes de viajes reales o creados mediante modelos que sí definan explícitamente cada trayecto individual.
+
+\section{Implementación computacional y diferenciabilidad}
+\label{sec:Model_Implementation}
+Como se ha mencionado anteriormente, el modelo está implementado utilizando operaciones entre tensores proporcionadas por PyTorch, y la interfaz de AgenTorch para el registro y ejecución de la simulación. Las principales operaciones de computación son las siguientes:
+\begin{itemize}
+	\item Aplicación de la función Softmax a probabilidades.
+	\item Multiplicación de tensores y matrices.
+	\item Operaciones elemento a elemento para la actualización del estado.
+	\item Función exponencial para la restricción debido a la oferta de bicicletas.
+\end{itemize}
+Como se puede ver, todas las operaciones son directamente diferenciables, lo que permite que el modelo entero lo sea. De esta forma, se puede propagar el gradiente a través de la simulación siguiendo lo mostrado en \ref{sec:SotA_DABMs}, facilitando el estudio de calibración de parámetros que pretende hacer este trabajo.
+
+Para reducir la carga en memoria del proceso, el cálculo de la transición de viajes se hace en trozos de 256 usuarios, para evitar guardar en memoria varias matrices de dimensión \(MxNxN\), donde \(M\) es el número de usuarios y \(N\) el número de estaciones. De esta forma, al agregarse cada trozo de computación, se permite que el modelo escale sin aumentar el coste computacional del cálculo de la transición, solo el del almacenamiento del estado.
+
+Por ende, como se puede ver, el modelo se mantiene completamente diferenciable de base, sin tener que recurrir a reparametrizaciones o aproximaciones.
+
+\section{Resumen de la dinámica del modelo}
+\label{sec:Model_Summary}
+En un primer lugar, se define una población de usuarios, y un conjunto de estaciones. Después, para cada paso, se producen una serie de actualizaciones de comportamiento y estado.
+
+Para cada paso:
+\begin{enumerate}
+	\item Se calcula la participación estimada de cada usuario, y se calculan sus probabilidades de tipo de viaje en base a su edad.
+	\item Se calcula la demanda de cada estación, y se restringen los viajes en función de la misma.
+	\item Se dividen los viajes de cada tipo y se utiliza la lógica específica de cada uno para obtener el destino.
+	\item Se agrupan los nuevos viajes con los anteriores y se actualizan todas las variables del entorno.
+\end{enumerate}
+El flujo general se puede representar de la siguiente forma:
+\begin{displaymath}
+	\text{Actividad de los usuarios}
+	\rightarrow
+	\text{Comportamiento de viaje}
+	\rightarrow
+	\text{Demanda de bicicletas}	
+\end{displaymath}
+\begin{displaymath}
+	\rightarrow
+	\text{Aceptación de demanda}
+	\rightarrow
+	\text{Flujos de viaje}
+	\rightarrow
+	\text{Transición}
+\end{displaymath}
+De esta manera se permite la aparición de comportamiento emergente a nivel de las estaciones determinado por características individuales de los agentes.
+ 
+\section{Asunciones y limitaciones}
+\label{sec:Model_Asumptions}
+Como es de esperar, debido tanto a la escala del trabajo como a la naturaleza de los DABMs, el modelo presenta varias limitaciones y asunciones sobre la dinámica del sistema y el comportamiento de los usuarios.
+
+En primer lugar, los viajes se representan como flujos estimados de usuarios entre dos estaciones, no como eventos discretos en los que un usuario específico alquila una bicicleta entre una estación y otra. Esto es necesario de cara a la diferenciabilidad del modelo, y permite eliminar ruido debido a estocasticidad. Sin embargo, también limita la capacidad de representar la variabilidad individual de cada trayecto. Junto con esto, la oferta de bicicletas también se representa de manera continua, con una función que regula la cantidad de viajes que se admiten debido a la misma, pero no se establece un límite estricto del número de bicicletas del sistema y de cada estación, por lo que no se puede hacer un seguimiento preciso de las mismas. En tercer lugar, el comportamiento de los viajes de tipo "desplazamiento" se modeliza usando la casa y el trabajo del usuario, y una noción de los trayectos anteriores de este tipo, pero no se establece un horario concreto para cada usuario ni se asegura que un viaje al trabajo deba ir seguido por un viaje a su casa. Finalmente, los viajes puntuales solo están determinados por la popularidad de cada estación y las preferencias individuales de los usuarios, sin tener en cuenta la distancia o tiempo de viaje entre las estaciones. Si se ampliase el modelo, este sería el siguiente aspecto a implementar.
+
+Además, como limitación de diseño se ha decidido que existen tres diferentes grupos de edad con comportamientos independientes, y tres tipos de viaje: paseos, desplazamientos, y viajes puntuales. Esta asunción tendría que validarse de manera más general si se quisiera utilizar este modelo para casos reales aplicados, ya que pese a ser intuitivo, puede no representar adecuadamente la realidad.
+
+Como se puede ver, debido a la simplicidad del modelo, las limitaciones datas por la metodología a utilizar, y el objetivo del trabajo, se han tenido que tomar como válidos principios que pueden no llegar a sostenerse en un caso real, o ser insuficientemente precisos. Sin embargo, para el trabajo que se realiza en este proyecto, se han considerado asumibles, pero han de tenerse en cuenta a la hora de analizar los resultados.
+
